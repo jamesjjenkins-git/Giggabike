@@ -77,6 +77,27 @@ export class Sfx {
     s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.02);
   }
 
+  // police siren wail; intensity 0..1 (0 = off)
+  siren(intensity) {
+    if (!this.ctx) return;
+    const ctx = this.ctx, t = ctx.currentTime;
+    if (!this.sirenOsc) {
+      this.sirenOsc = ctx.createOscillator(); this.sirenOsc.type = 'square';
+      this.sirenLfo = ctx.createOscillator(); this.sirenLfo.frequency.value = 0.9;
+      const depth = ctx.createGain(); depth.gain.value = 220;
+      this.sirenLfo.connect(depth); depth.connect(this.sirenOsc.frequency);
+      this.sirenOsc.frequency.value = 760;
+      const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1800;
+      this.sirenGain = ctx.createGain(); this.sirenGain.gain.value = 0;
+      this.sirenOsc.connect(f); f.connect(this.sirenGain); this.sirenGain.connect(this.master);
+      this.sirenOsc.start(); this.sirenLfo.start();
+    }
+    this.sirenGain.gain.setTargetAtTime(intensity * 0.06, t, 0.1);
+  }
+  coin() { this.tone(1320, 0.05, 'square', 0.07); this.tone(1980, 0.08, 'square', 0.07, null, 0.05); }
+  flip() { [392, 523, 659, 784, 1047].forEach((f, i) => this.tone(f, 0.1, 'square', 0.08, null, i * 0.05)); }
+  busted() { this.tone(400, 0.6, 'sawtooth', 0.12, 80); this.noise(0.5, 0.2, 600); }
+
   countdown(final) { this.tone(final ? 880 : 440, final ? 0.5 : 0.18, 'square', 0.12); }
   crash() { this.noise(0.6, 0.35, 900); this.tone(180, 0.4, 'sawtooth', 0.1, 50); }
   land() { this.noise(0.12, 0.18, 400); }

@@ -1,6 +1,9 @@
 import { PHYS as P, LANES } from './config.js';
 import { clamp } from './util.js';
 
+const TAU = Math.PI * 2;
+export const wrapAngle = (a) => ((((a + Math.PI) % TAU) + TAU) % TAU) - Math.PI;
+
 export class Bike {
   constructor(track, lane, x, colors, opts = {}) {
     this.track = track;
@@ -26,6 +29,10 @@ export class Bike {
     this.events = [];
     this.lastDecal = null;
     this.turboOn = false;
+    this.holdAir = 0;
+    this.launchPitch = 0;
+    this.leanLock = false;
+    this.wheelieTime = 0;
     this.crash = { x: 0, z: 0, vx: 0, vz: 0, spin: 0, spinV: 0, rx: 0, rz: 0, rvx: 0, rvz: 0, rspin: 0 };
   }
 
@@ -43,6 +50,7 @@ export class Bike {
     this.state = 'crash';
     this.timer = P.CRASH_TIME;
     this.v = 0; this.air = false; this.airTime = 0; this.wheelie = 0;
+    this.pitch = wrapAngle(this.pitch);
     this.emit('crash');
   }
 
@@ -98,6 +106,8 @@ export class Bike {
     const turbo = !over && !fin && inp.turbo;
     this.turboOn = turbo;
     const steerOk = !over && !fin;
+    if (this.leanLock && !inp.left && !inp.right) this.leanLock = false;
+    const lean = steerOk && !this.leanLock;
 
     // ---- heat ----
     if (!over) {
@@ -165,6 +175,8 @@ export class Bike {
       if (hz < zAir - 0.3 && this.v > 30) {
         this.air = true;
         this.airTime = 0;
+        this.holdAir = 0;
+        this.launchPitch = this.pitch;
         this.z = zAir;
         this.vz = vz - P.G * dt;
         this.emit('launch');
@@ -173,10 +185,14 @@ export class Bike {
       }
 
       // ---- wheelie (lean back on the ground) ----
-      if (steerOk && inp.left && this.v > 20) this.wheelie += 1.6 * dt;
+      if (lean && inp.left && this.v > 20) this.wheelie += 1.6 * dt;
       else this.wheelie -= 2.4 * dt;
-      if (steerOk && inp.right) this.wheelie -= 2 * dt;
+      if (lean && inp.right) this.wheelie -= 2 * dt;
       this.wheelie = clamp(this.wheelie, 0, 2);
+      if (this.wheelie > 0.3 && this.v > 40) {
+        this.wheelieTime += dt;
+        if (this.wheelieTime >= 0.5) { this.wheelieTime -= 0.5; this.emit('wheelie'); }
+      } else this.wheelieTime = 0;
       if (this.wheelie > 1.05) { this.crashNow(); return; } // looped out
       if (!this.air) this.pitch = Math.atan(clamp(T.slopeBack(this.x), -1.5, 1.5)) + this.wheelie;
     } else {
@@ -185,14 +201,16 @@ export class Bike {
       this.x += this.v * dt;
       this.vz -= P.G * dt;
       this.z += this.vz * dt;
-      const rot = 3.0;
-      if (steerOk && inp.left) this.pitch += rot * dt;
-      else if (steerOk && inp.right) this.pitch -= rot * dt;
-      else {
+      // tap to adjust; keep holding and the spin winds up into a flip
+      if (steerOk && (inp.left || inp.right)) {
+        this.holdAir += dt;
+        const rate = Math.min(10, 3 + Math.max(0, this.holdAir - 0.2) * 22);
+        this.pitch += (inp.left ? 1 : -1) * rate * dt;
+      } else {
+        this.holdAir = 0;
         const tgt = Math.atan2(this.vz, Math.max(this.v, 1)) * 0.6;
-        this.pitch += clamp(tgt - this.pitch, -1.2 * dt, 1.2 * dt);
+        this.pitch += clamp(wrapAngle(tgt - this.pitch), -1.2 * dt, 1.2 * dt);
       }
-      this.pitch = clamp(this.pitch, -1.3, 1.3);
       const hz = T.height(this.x);
       if (hz - this.z > 6) { this.crashNow(); return; } // hit the face of a ramp
       if (this.z <= hz) this.land(hz);
@@ -202,14 +220,24 @@ export class Bike {
   land(hz) {
     const T = this.track;
     const gs = Math.atan(clamp(T.slopeFwd(this.x), -3, 3));
-    const diff = this.pitch - gs;
+    const diff = wrapAngle(this.pitch - gs);
     const hard = this.airTime > 0.3;
     const impact = -this.vz;
+    const airTime = this.airTime;
+    const spin = this.pitch - this.launchPitch;
+    const flips = Math.trunc((Math.abs(spin) + 1.0) / TAU);
+    this.leanLock = true;
     this.air = false;
     this.z = hz;
     this.vz = 0;
     this.airTime = 0;
     if (hard && Math.abs(diff) > 0.75) { this.crashNow(); return; }
+    if (flips > 0) {
+      this.emit('flip', { n: flips, dir: spin > 0 ? 'back' : 'front' });
+      this.heat = 0;
+      this.v = Math.min(this.v + 40, P.V_PAD);
+    }
+    if (hard && airTime > 0.45 && Math.abs(diff) <= 0.38) this.emit('air', { t: airTime });
     if (hard && Math.abs(diff) > 0.38) {
       this.v *= 0.55;
       this.emit('bobble');
@@ -221,6 +249,7 @@ export class Bike {
     }
     this.wheelie = clamp(diff, 0, 0.4);
     this.pitch = gs + this.wheelie;
+    this.launchPitch = this.pitch;
   }
 }
 

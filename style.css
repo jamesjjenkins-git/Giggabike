@@ -17,6 +17,20 @@ body {
   font-family: system-ui, -apple-system, sans-serif;
 }
 
+#screen { position: relative; }
+
+/* CRT: scanlines + vignette over the canvas (toggle in the menu) */
+.crt #screen::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    repeating-linear-gradient(to bottom, rgba(0, 0, 0, 0.22) 0, rgba(0, 0, 0, 0.22) 1px, transparent 1px, transparent 3px),
+    radial-gradient(ellipse at center, transparent 60%, rgba(0, 0, 0, 0.45) 100%);
+  mix-blend-mode: multiply;
+}
+
 #game {
   display: block;
   image-rendering: pixelated;

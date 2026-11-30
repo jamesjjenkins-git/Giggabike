@@ -2,6 +2,7 @@ import { W, H, GROUND_Y, LANE_H, SKEW, LANES, START_X } from './config.js';
 import { hash, clamp, fmtTime, ordinal } from './util.js';
 import { drawText } from './font.js';
 import { bikeSprite, riderSprite, SW, SH } from './sprites.js';
+import { buildNeon, drawNeonBackdrop } from './neon.js';
 
 export const proj = (x, d, h, cam) => [
   Math.round(x - cam + d * SKEW),
@@ -38,9 +39,10 @@ export class Renderer {
 
   setTrack(track) {
     this.track = track;
-    this.pal = track.def.palette;
-    this.buildStands();
-    this.buildFence();
+    this.pal = track.palette;
+    this.neon = this.pal.theme === 'neon';
+    if (this.neon) buildNeon(this);
+    else { this.buildStands(); this.buildFence(); this.fenceW = FENCE_W; }
   }
 
   buildStands() {
@@ -110,16 +112,19 @@ export class Renderer {
   // ---------- world ----------
   drawWorld(g) {
     const ctx = this.ctx, p = this.pal, T = g.track, cam = Math.round(g.cam), t = g.clock;
-    this.drawSky(cam, t);
-
-    // grandstand (parallax)
-    const so = Math.floor(cam * 0.6) % STANDS_W;
-    const st = this.stands[(g.excite > 0 && Math.floor(t * 8) % 2) || Math.floor(t * 1.5) % 4 === 0 ? 1 : 0];
-    for (let x = -so; x < W; x += STANDS_W) ctx.drawImage(st, x, STANDS_Y);
+    if (this.neon) drawNeonBackdrop(this, cam, t);
+    else {
+      this.drawSky(cam, t);
+      // grandstand (parallax)
+      const so = Math.floor(cam * 0.6) % STANDS_W;
+      const st = this.stands[(g.excite > 0 && Math.floor(t * 8) % 2) || Math.floor(t * 1.5) % 4 === 0 ? 1 : 0];
+      for (let x = -so; x < W; x += STANDS_W) ctx.drawImage(st, x, STANDS_Y);
+    }
 
     // ad fence at the far side of the track
-    const fo = ((cam - LANES * SKEW) % FENCE_W + FENCE_W) % FENCE_W;
-    for (let x = -fo; x < W; x += FENCE_W) ctx.drawImage(this.fence, x, FAR_Y - 14);
+    const FW = this.fenceW;
+    const fo = ((cam - LANES * SKEW) % FW + FW) % FW;
+    for (let x = -fo; x < W; x += FW) ctx.drawImage(this.fence, x, FAR_Y - 14);
     ctx.fillStyle = p.grass; ctx.fillRect(0, FAR_Y - 2, W, 2);
 
     // lanes
@@ -145,6 +150,21 @@ export class Renderer {
       const y = GROUND_Y - l * LANE_H;
       const off = l * SKEW;
       for (let wx = Math.floor((cam - off) / 24) * 24; wx < cam + W; wx += 24) ctx.fillRect(wx - cam + off, y, 10, 1);
+    }
+    if (this.neon && p.night) {
+      // wet asphalt: glowing lane lines + neon reflections
+      ctx.globalAlpha = 0.3;
+      for (let l = 1; l < LANES; l++) {
+        const y = GROUND_Y - l * LANE_H;
+        ctx.fillRect(0, y - 1, W, 1); ctx.fillRect(0, y + 1, W, 1);
+      }
+      ctx.globalAlpha = 0.12;
+      for (let i = 0; i < 10; i++) {
+        const rx = Math.floor((hash(i * 5) * 900 - cam * 0.55) % W + W) % W;
+        ctx.fillStyle = i % 2 ? p.neonA : p.neonB;
+        ctx.fillRect(rx, FAR_Y + 2, 3, GROUND_Y - FAR_Y - 4);
+      }
+      ctx.globalAlpha = 1;
     }
     // near kerb
     for (let wx = Math.floor(cam / 12) * 12; wx < cam + W; wx += 12) {
@@ -222,7 +242,7 @@ export class Renderer {
     ctx.fillStyle = '#2a2a2a';
     ctx.fillRect(bx - 26, by - 40, 2, 40);
     ctx.fillRect(bx + 24, by - 40, 2, 40);
-    ctx.fillStyle = k === laps ? '#e83a3a' : '#1f4fd8';
+    ctx.fillStyle = this.neon ? (k === laps ? this.pal.neonA : '#12061f') : (k === laps ? '#e83a3a' : '#1f4fd8');
     ctx.fillRect(bx - 28, by - 46, 56, 11);
     drawText(ctx, label, bx, by - 44, '#ffffff', 1, 'center');
   }
@@ -299,14 +319,17 @@ export class Renderer {
     ctx.fillStyle = p.rampFaceLine;
     for (let h = 4; h < r.top; h += 5) ctx.fillRect(face[0][0], GROUND_Y - h, r.x1 - r.x0 + 2, 1);
     ctx.restore();
-    // crisp top edge on the near face
-    ctx.strokeStyle = 'rgba(255,255,255,0.25)';
-    ctx.beginPath();
-    for (let i = 0; i < pts.length; i++) {
-      const [sx, sy] = proj(pts[i][0], 0, pts[i][1], cam);
-      if (i === 0) ctx.moveTo(sx, sy + 0.5); else ctx.lineTo(sx, sy + 0.5);
+    // crisp top edge on the near face (neon tube in neon style)
+    const edges = this.neon ? [0, LANES] : [0];
+    ctx.strokeStyle = this.neon ? p.rampEdge : 'rgba(255,255,255,0.25)';
+    for (const d of edges) {
+      ctx.beginPath();
+      for (let i = 0; i < pts.length; i++) {
+        const [sx, sy] = proj(pts[i][0], d, pts[i][1], cam);
+        if (i === 0) ctx.moveTo(sx, sy + 0.5); else ctx.lineTo(sx, sy + 0.5);
+      }
+      ctx.stroke();
     }
-    ctx.stroke();
   }
 
   // ---------- riders ----------
@@ -384,51 +407,171 @@ export class Renderer {
     }
   }
 
+  // ---------- pickups / cops / overlays ----------
+  drawCash(g) {
+    const ctx = this.ctx, cam = Math.round(g.cam), t = g.clock;
+    for (const c of g.track.cash) {
+      if (c.taken || c.x < cam - 20 || c.x > cam + W + 20) continue;
+      const bob = Math.sin(t * 4 + c.x) * 1.5;
+      const [sx, sy] = proj(c.x, c.lane + 0.5, c.z + bob, cam);
+      const w = 1 + Math.round(Math.abs(Math.sin(t * 5 + c.x * 0.1)) * 6);
+      ctx.fillStyle = '#0b3d14'; ctx.fillRect(sx - (w >> 1) - 1, sy - 8, w + 2, 9);
+      ctx.fillStyle = '#7dff8a'; ctx.fillRect(sx - (w >> 1), sy - 7, w, 7);
+      if (w > 4) drawText(ctx, '$', sx - 2, sy - 7, '#0b3d14');
+    }
+  }
+
+  drawCop(g) {
+    const c = g.cop;
+    if (!c) return;
+    const ctx = this.ctx, cam = Math.round(g.cam), t = g.clock;
+    if (c.x < cam - 60 || c.x > cam + W + 60) return;
+    const d = c.lane + 0.5;
+    this.shadow(c.x - 6, d, g.track.height(c.x), cam);
+    this.shadow(c.x + 8, d, g.track.height(c.x), cam);
+    const [sx, sy] = proj(c.x, d, c.z, cam);
+    ctx.save();
+    ctx.translate(sx, sy);
+    ctx.rotate(-c.pitch);
+    const flash = Math.floor(t * 8) % 2;
+    // headlight beam
+    ctx.fillStyle = 'rgba(255,240,170,0.18)';
+    ctx.beginPath(); ctx.moveTo(18, -7); ctx.lineTo(60, -14); ctx.lineTo(60, 2); ctx.closePath(); ctx.fill();
+    // body (original cruiser design)
+    ctx.fillStyle = '#0d0d14'; ctx.fillRect(-18, -10, 36, 7);
+    ctx.fillStyle = '#f2f2f2'; ctx.fillRect(-7, -10, 15, 6);
+    ctx.fillStyle = '#0d0d14'; ctx.fillRect(-10, -15, 17, 5);
+    ctx.fillStyle = '#7fc8ff'; ctx.fillRect(-8, -14, 6, 3); ctx.fillRect(0, -14, 6, 3);
+    ctx.fillStyle = '#ffe14d'; ctx.fillRect(16, -8, 2, 2);
+    ctx.fillStyle = '#ff3b3b'; ctx.fillRect(-18, -9, 1, 2);
+    ctx.fillStyle = '#3a3a3a'; ctx.fillRect(-7, -6, 15, 1);
+    // wheels
+    for (const wx of [-13, 8]) {
+      ctx.fillStyle = '#111'; ctx.fillRect(wx, -5, 7, 5);
+      ctx.fillStyle = '#9aa0a6'; ctx.fillRect(wx + 2, -4, 3, 3);
+    }
+    // light bar
+    ctx.fillStyle = flash ? '#ff2a2a' : '#5a1010'; ctx.fillRect(-5, -17, 4, 2);
+    ctx.fillStyle = flash ? '#1030a0' : '#2f7bff'; ctx.fillRect(-1, -17, 4, 2);
+    ctx.fillStyle = flash ? 'rgba(255,40,40,0.35)' : 'rgba(47,123,255,0.35)';
+    ctx.beginPath(); ctx.arc(flash ? -3 : 1, -16, 7, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
+  drawOverlays(g) {
+    const ctx = this.ctx, t = g.clock;
+    // police lights washing the edge of the screen
+    if (g.cop && g.state === 'race') {
+      const gap = g.player.x - g.cop.x;
+      const a = clamp(1 - gap / 220, 0, 1) * 0.45;
+      if (a > 0) {
+        const red = Math.floor(t * 6) % 2;
+        const grd = ctx.createLinearGradient(0, 0, 60, 0);
+        grd.addColorStop(0, red ? `rgba(255,40,60,${a})` : `rgba(40,110,255,${a})`);
+        grd.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = grd; ctx.fillRect(0, 0, 60, 188);
+      }
+    }
+    if (g.flash > 0) {
+      ctx.fillStyle = `rgba(255,255,255,${Math.min(0.6, g.flash * 2)})`;
+      ctx.fillRect(0, 0, W, H);
+    }
+    if (g.banner && g.state !== 'finished') {
+      const b = g.banner;
+      const k = Math.min(1, (b.max - b.life) * 8);
+      const y = 52 - Math.round((1 - k) * 10);
+      const main = this.neon ? this.pal.neonA : '#ffd21f';
+      const shade = this.neon ? this.pal.neonB : '#c45200';
+      drawText(ctx, b.text, W / 2 + 2, y + 2, shade, b.scale || 3, 'center');
+      drawText(ctx, b.text, W / 2, y, b.color || main, b.scale || 3, 'center', '#000');
+      if (b.sub) drawText(ctx, b.sub, W / 2, y + 7 * (b.scale || 3) + 4, '#ffffff', 1, 'center', '#000');
+    }
+    if (g.radioToast > 0 && g.radioName) {
+      const a = Math.min(1, g.radioToast);
+      ctx.globalAlpha = a;
+      ctx.fillStyle = 'rgba(10,4,24,0.75)';
+      ctx.fillRect(4, 12, g.radioName.length * 6 + 26, 11);
+      drawText(ctx, '>> ' + g.radioName, 7, 14, this.neon ? this.pal.neonB : '#ffffff');
+      ctx.globalAlpha = 1;
+    }
+  }
+
   // ---------- HUD ----------
   drawHUD(g) {
-    const ctx = this.ctx, b = g.player, T = g.track;
-    ctx.fillStyle = '#101018'; ctx.fillRect(0, HUD_Y, W, H - HUD_Y);
-    ctx.fillStyle = '#2c2c40'; ctx.fillRect(0, HUD_Y, W, 1);
+    const ctx = this.ctx, b = g.player, T = g.track, p = this.pal;
+    const neon = this.neon;
+    const LBL = neon ? p.hudLabel : '#8fa0c0';
+    const VAL = neon ? p.hudValue : '#ffffff';
+    const ACC = neon ? p.neonC : '#ffd21f';
+    ctx.fillStyle = neon ? p.hudBg : '#101018'; ctx.fillRect(0, HUD_Y, W, H - HUD_Y);
+    ctx.fillStyle = neon ? p.hudLine : '#2c2c40'; ctx.fillRect(0, HUD_Y, W, 1);
 
     const lap = clamp(Math.floor((b.x - START_X) / T.lapLength) + 1, 1, T.laps);
-    drawText(ctx, 'TIME', 6, 192, '#8fa0c0');
-    drawText(ctx, fmtTime(g.raceTime), 36, 192, '#ffffff');
-    drawText(ctx, `LAP ${lap}/${T.laps}`, 100, 192, '#ffffff');
+    drawText(ctx, 'TIME', 6, 192, LBL);
+    drawText(ctx, fmtTime(g.raceTime), 36, 192, VAL);
+    drawText(ctx, `LAP ${lap}/${T.laps}`, 100, 192, VAL);
     if (g.mode === 'race') {
-      drawText(ctx, 'POS', 160, 192, '#8fa0c0');
-      drawText(ctx, `${ordinal(g.position)}`, 182, 192, '#ffd21f');
-    } else {
-      drawText(ctx, 'QUAL', 160, 192, '#8fa0c0');
+      drawText(ctx, 'POS', 160, 192, LBL);
+      drawText(ctx, `${ordinal(g.position)}`, 182, 192, ACC);
+    } else if (g.mode === 'time') {
+      drawText(ctx, 'QUAL', 160, 192, LBL);
       drawText(ctx, fmtTime(T.def.qualify), 188, 192, g.raceTime > T.def.qualify ? '#ff6b6b' : '#7dff8a');
+    } else if (g.mode === 'stunt') {
+      drawText(ctx, 'SCORE', 160, 192, LBL);
+      drawText(ctx, String(g.stunt.score), 194, 192, ACC);
+    } else if (g.mode === 'pursuit') {
+      drawText(ctx, 'HEAT', 160, 192, LBL);
+      for (let i = 0; i < 5; i++) {
+        const on = i < g.cop.level;
+        const fl = on && Math.floor(g.clock * 6 + i) % 2;
+        ctx.fillStyle = on ? (fl ? '#ff2a2a' : '#2f7bff') : '#2a2440';
+        ctx.fillRect(188 + i * 8, 192, 6, 7);
+      }
     }
     const kmh = Math.round(b.v * 0.6);
-    drawText(ctx, String(kmh).padStart(3, ' '), 330, 192, '#ffffff', 1, 'right');
-    drawText(ctx, 'KM/H', 334, 192, '#8fa0c0');
+    drawText(ctx, String(kmh).padStart(3, ' '), 330, 192, VAL, 1, 'right');
+    drawText(ctx, 'KM/H', 334, 192, LBL);
 
     // temperature gauge
-    drawText(ctx, 'TEMP', 6, 204, '#8fa0c0');
+    drawText(ctx, 'TEMP', 6, 204, LBL);
     const gx = 36, gy = 204, segs = 24, sw = 6;
     const lit = Math.ceil((b.heat / 100) * segs);
     const flash = b.heat > 80 && Math.floor(g.clock * 8) % 2;
-    ctx.fillStyle = flash ? '#ff3b30' : '#2c2c40';
+    ctx.fillStyle = flash ? '#ff3b30' : (neon ? '#2a1450' : '#2c2c40');
     ctx.fillRect(gx - 2, gy - 2, segs * sw + 3, 11);
     ctx.fillStyle = '#05050a';
     ctx.fillRect(gx - 1, gy - 1, segs * sw + 1, 9);
+    const cols = neon
+      ? [['#2ff3ff', '#0c3340'], ['#ff4fd8', '#3a0f35'], ['#ff3b5c', '#3d1018']]
+      : [['#3ee05a', '#123a1a'], ['#ffd21f', '#3d3410'], ['#ff3b30', '#3d1210']];
     for (let i = 0; i < segs; i++) {
       const f = i / segs;
-      const on = i < lit;
-      const col = f < 0.55 ? (on ? '#3ee05a' : '#123a1a') : f < 0.8 ? (on ? '#ffd21f' : '#3d3410') : (on ? '#ff3b30' : '#3d1210');
-      ctx.fillStyle = col;
+      const band = f < 0.55 ? 0 : f < 0.8 ? 1 : 2;
+      ctx.fillStyle = cols[band][i < lit ? 0 : 1];
       ctx.fillRect(gx + i * sw, gy, sw - 1, 7);
     }
-    if (b.state === 'overheat') {
-      if (Math.floor(g.clock * 6) % 2) drawText(ctx, 'OVERHEAT!', gx + (segs * sw) / 2, gy, '#ffffff', 1, 'center', '#000');
+    if (b.state === 'overheat' && Math.floor(g.clock * 6) % 2) {
+      drawText(ctx, 'OVERHEAT!', gx + (segs * sw) / 2, gy, '#ffffff', 1, 'center', '#000');
     }
-    const best = g.best;
-    drawText(ctx, 'BEST', 196, 204, '#8fa0c0');
-    drawText(ctx, best ? fmtTime(best) : '-:--.--', 224, 204, '#ffffff');
+    if (g.mode === 'stunt') {
+      const s = g.stunt;
+      drawText(ctx, 'COMBO', 196, 204, LBL);
+      drawText(ctx, s.mult > 1 ? 'X' + s.mult : '-', 230, 204, s.mult > 1 ? ACC : VAL);
+      if (s.mult > 1) {
+        ctx.fillStyle = ACC;
+        ctx.fillRect(246, 207, Math.round(30 * clamp(s.comboTimer / 2.5, 0, 1)), 2);
+      }
+    } else if (g.mode === 'pursuit') {
+      const gap = Math.max(0, Math.round((b.x - g.cop.x) / 5));
+      drawText(ctx, 'COPS', 196, 204, LBL);
+      drawText(ctx, gap + 'M', 224, 204, gap < 30 ? '#ff3b5c' : VAL);
+      drawText(ctx, '$' + g.loot, 262, 204, '#7dff8a');
+    } else {
+      drawText(ctx, 'BEST', 196, 204, LBL);
+      drawText(ctx, g.best ? fmtTime(g.best) : '-:--.--', 224, 204, VAL);
+    }
     if (b.state === 'crash') {
-      drawText(ctx, g.touch ? 'TAP GO!' : 'MASH GO!', 378, 204, Math.floor(g.clock * 6) % 2 ? '#ffd21f' : '#ff7a1a', 1, 'right');
+      drawText(ctx, g.touch ? 'TAP GO!' : 'MASH GO!', 378, 204, Math.floor(g.clock * 6) % 2 ? ACC : '#ff7a1a', 1, 'right');
     } else if (b.turboOn) {
       drawText(ctx, 'TURBO', 378, 204, Math.floor(g.clock * 10) % 2 ? '#38e8ff' : '#ffffff', 1, 'right');
     }
@@ -436,12 +579,14 @@ export class Renderer {
     // race progress strip
     const px0 = 40, pw = W - 80;
     ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(px0 - 2, 2, pw + 4, 5);
-    ctx.fillStyle = '#ffffff'; ctx.fillRect(px0, 4, pw, 1);
+    ctx.fillStyle = neon ? p.neonB : '#ffffff'; ctx.fillRect(px0, 4, pw, 1);
     for (let k = 1; k < T.laps; k++) { ctx.fillStyle = '#888'; ctx.fillRect(px0 + (pw * k) / T.laps, 2, 1, 5); }
-    for (const o of g.bikes) {
-      const f = clamp((o.x - START_X) / (T.finishX - START_X), 0, 1);
-      ctx.fillStyle = o.isPlayer ? '#ffffff' : o.colors.frame;
-      ctx.fillRect(px0 + Math.round(f * pw) - 1, o.isPlayer ? 2 : 3, 3, o.isPlayer ? 5 : 3);
-    }
+    const dot = (x, col, big) => {
+      const f = clamp((x - START_X) / (T.finishX - START_X), 0, 1);
+      ctx.fillStyle = col;
+      ctx.fillRect(px0 + Math.round(f * pw) - 1, big ? 2 : 3, 3, big ? 5 : 3);
+    };
+    for (const o of g.bikes) dot(o.x, o.isPlayer ? '#ffffff' : o.colors.frame, o.isPlayer);
+    if (g.cop) dot(g.cop.x, Math.floor(g.clock * 6) % 2 ? '#ff2a2a' : '#2f7bff', true);
   }
 }

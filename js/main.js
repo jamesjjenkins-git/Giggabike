@@ -1,22 +1,25 @@
 import { W, H, START_X, PHYS } from './config.js';
-import { Track, TRACKS } from './track.js';
+import { Track, TRACKS, trackName } from './track.js';
 import { Bike, aiInput, makeAI } from './bike.js';
 import { Renderer } from './render.js';
 import { Input } from './input.js';
 import { Sfx } from './audio.js';
+import { Radio, STATIONS } from './music.js';
 import { drawText } from './font.js';
 import { PLAYER_COLORS, RIVAL_COLORS } from './sprites.js';
 import { mulberry32, fmtTime, ordinal, clamp } from './util.js';
 
 const canvas = document.getElementById('game');
+const screenEl = document.getElementById('screen');
 const ctx = canvas.getContext('2d');
 canvas.width = W;
 canvas.height = H;
 
 function resize() {
   const s = Math.min(window.innerWidth / W, window.innerHeight / H);
-  canvas.style.width = Math.floor(W * s) + 'px';
-  canvas.style.height = Math.floor(H * s) + 'px';
+  const w = Math.floor(W * s) + 'px', h = Math.floor(H * s) + 'px';
+  canvas.style.width = w; canvas.style.height = h;
+  screenEl.style.width = w; screenEl.style.height = h;
 }
 window.addEventListener('resize', resize);
 window.addEventListener('orientationchange', () => setTimeout(resize, 200));
@@ -29,24 +32,49 @@ function toLogical(cx, cy) {
   return x >= 0 && y >= 0 && x < W && y < H ? { x, y } : null;
 }
 
-const input = new Input(canvas, toLogical);
-const sfx = new Sfx();
-input.onFirstGesture = () => sfx.init();
-const renderer = new Renderer(ctx);
-
 const store = {
   get(k) { try { return localStorage.getItem('giggabike.' + k); } catch (e) { return null; } },
   set(k, v) { try { localStorage.setItem('giggabike.' + k, v); } catch (e) { /* private mode */ } },
 };
-const bestTime = (i) => { const v = parseFloat(store.get('best.' + i)); return isFinite(v) ? v : null; };
+
+// ---------- settings ----------
+const MODES = [
+  { id: 'race', name: 'RACE', desc: 'BEAT 5 RIVALS TO THE LINE' },
+  { id: 'time', name: 'TIME TRIAL', desc: 'BEAT THE QUALIFYING TIME' },
+  { id: 'stunt', name: 'STUNT RUN', desc: 'FLIPS + AIR + CASH = POINTS. CHAIN COMBOS!' },
+  { id: 'pursuit', name: 'HOT PURSUIT', desc: 'THE COPS ARE ON YOUR TAIL. DONT GET CAUGHT' },
+];
+const settings = Object.assign(
+  { mode: 0, track: 0, style: 'neon', radio: 0, crt: true },
+  (() => { try { return JSON.parse(store.get('settings')) || {}; } catch (e) { return {}; } })(),
+);
+const saveSettings = () => store.set('settings', JSON.stringify(settings));
+const applyCrt = () => document.documentElement.classList.toggle('crt', !!settings.crt);
+applyCrt();
+
+const input = new Input(canvas, toLogical);
+const sfx = new Sfx();
+const radio = new Radio(sfx);
+input.onFirstGesture = () => {
+  const fresh = !sfx.ctx;
+  sfx.init();
+  if (fresh && settings.radio >= 0) radio.setStation(settings.radio);
+};
+const renderer = new Renderer(ctx);
+
+const bestKey = (mode, i, style) => `best.${mode}.${i}`;
+const getBest = (mode, i) => { const v = parseFloat(store.get(bestKey(mode, i))); return isFinite(v) ? v : null; };
 
 const g = {
   state: 'title', // title | countdown | race | finished
-  mode: 'time',
+  mode: 'race',
   trackIndex: 0,
   track: null,
   bikes: [],
   player: null,
+  cop: null,
+  stunt: null,
+  loot: 0,
   cam: 0,
   clock: 0,
   raceTime: 0,
@@ -61,55 +89,70 @@ const g = {
   menuSel: 0,
   menuItems: [],
   touch: false,
+  banner: null,
+  flash: 0,
+  slow: 0,
+  shake: 0,
+  radioToast: 0,
+  radioName: '',
 };
 
 // ---------- setup ----------
-function setupRace(mode, trackIndex, demo = false) {
-  g.mode = mode;
+function setupRace(modeId, trackIndex, demo = false) {
+  g.mode = modeId;
   g.trackIndex = trackIndex;
-  g.track = new Track(trackIndex);
+  const laps = modeId === 'stunt' ? 1 : 2;
+  g.track = new Track(trackIndex, laps, settings.style);
   renderer.setTrack(g.track);
   g.particles = [];
   g.texts = [];
   g.raceTime = 0;
   g.results = null;
-  g.best = bestTime(trackIndex);
+  g.banner = null;
+  g.cop = null;
+  g.loot = 0;
+  g.stunt = { score: 0, mult: 1, comboTimer: 0, bestMult: 1, flips: 0 };
+  g.best = getBest(modeId, trackIndex);
   const rng = mulberry32(Date.now() & 0xffff);
   g.bikes = [];
   if (demo) {
     for (let i = 0; i < 4; i++) {
-      const b = new Bike(g.track, i, START_X - 20 - (i % 2) * 30, RIVAL_COLORS[i], { ai: makeAI(rng), capScale: 0.9 + rng() * 0.1 });
-      g.bikes.push(b);
+      g.bikes.push(new Bike(g.track, i, START_X - 20 - (i % 2) * 30, RIVAL_COLORS[i], { ai: makeAI(rng), capScale: 0.9 + rng() * 0.1 }));
     }
     g.player = g.bikes[0];
-    g.player.ai.hot = 60;
+    g.mode = 'demo';
+    g.cam = g.player.x - 120;
     return;
   }
   g.player = new Bike(g.track, 1, START_X - 20, PLAYER_COLORS, { isPlayer: true });
   g.bikes.push(g.player);
-  if (mode === 'race') {
+  if (modeId === 'race') {
     const grid = [[0, -20], [2, -20], [3, -20], [1, -60], [2, -60]];
     grid.forEach(([lane, dx], i) => {
-      const skill = 0.86 + (TRACKS[trackIndex].difficulty * 0.03) + rng() * 0.08;
+      const skill = 0.86 + TRACKS[trackIndex].difficulty * 0.03 + rng() * 0.08;
       g.bikes.push(new Bike(g.track, lane, START_X + dx, RIVAL_COLORS[i], { ai: makeAI(rng), capScale: skill }));
     });
+  }
+  if (modeId === 'pursuit') {
+    g.cop = { x: START_X - 200, lane: 1, v: 0, z: 0, pitch: 0, level: 1, delay: 2 };
   }
   g.cam = g.player.x - 120;
 }
 
-function startRace(mode, trackIndex) {
-  setupRace(mode, trackIndex);
+function startRace(modeId, trackIndex) {
+  setupRace(modeId, trackIndex);
   g.state = 'countdown';
   g.countdown = 3.999;
   g.lastCount = 4;
   g.paused = false;
+  g.slow = 0;
+  if (settings.radio >= 0) { g.radioName = STATIONS[settings.radio].name; g.radioToast = 3.5; }
   input.clear();
 }
 
 function toTitle() {
-  setupRace('race', g.trackIndex, true);
+  setupRace('race', settings.track, true);
   g.state = 'title';
-  g.menuSel = 0;
   input.clear();
 }
 
@@ -119,12 +162,35 @@ function spawn(x, d, z, vx, vz, color, life = 0.5, size = 1) {
   g.particles.push({ x, d, z, vx, vz, color, life, max: life, size });
 }
 function floatText(b, text, color = '#ffffff') {
-  g.texts.push({ text, x: b.x, d: b.depth, z: b.z + 26, life: 1.1, color });
+  g.texts.push({ text, x: b.x, d: b.depth, z: b.z + 26 + g.texts.length * 2, life: 1.1, color });
 }
+function banner(text, sub = null, opts = {}) {
+  g.banner = { text, sub, life: opts.life || 1.4, max: opts.life || 1.4, scale: opts.scale || 3, color: opts.color };
+}
+
+// stunt scoring
+function award(b, base, label) {
+  if (g.mode !== 'stunt' || !b.isPlayer) return;
+  const s = g.stunt;
+  const pts = base * s.mult;
+  s.score += pts;
+  floatText(b, `${label} +${pts}`, s.mult > 1 ? '#ffe14d' : '#ffffff');
+  s.mult = Math.min(8, s.mult + 1);
+  s.bestMult = Math.max(s.bestMult, s.mult);
+  s.comboTimer = 2.5;
+}
+function loseCombo(b) {
+  if (g.mode !== 'stunt' || !b.isPlayer) return;
+  if (g.stunt.mult > 2) floatText(b, 'COMBO LOST', '#ff6b6b');
+  g.stunt.mult = 1;
+  g.stunt.comboTimer = 0;
+}
+
+const FLIP_WORDS = ['', '', 'DOUBLE ', 'TRIPLE ', 'QUAD '];
 
 function handleEvents(b) {
   const near = b.x > g.cam - 40 && b.x < g.cam + W + 40;
-  const pal = g.track.def.palette;
+  const pal = g.track.palette;
   for (const e of b.events) {
     switch (e.type) {
       case 'crash':
@@ -132,19 +198,37 @@ function handleEvents(b) {
           if (b.isPlayer || g.state === 'race') sfx.crash();
           for (let i = 0; i < 18; i++) spawn(b.x, b.depth, b.z + 2, (Math.random() - 0.3) * 120, Math.random() * 120, Math.random() < 0.5 ? pal.dirtLight : pal.dirtDark, 0.7, 2);
         }
-        if (b.isPlayer) { floatText(b, 'CRASH!', '#ff6b6b'); g.excite = 1.5; }
+        if (b.isPlayer) { floatText(b, 'CRASH!', '#ff6b6b'); g.excite = 1.5; g.shake = 0.35; loseCombo(b); }
         break;
       case 'land':
         if (near && e.impact > 120) {
-          if (b.isPlayer) sfx.land();
+          if (b.isPlayer) { sfx.land(); g.shake = Math.max(g.shake, 0.12); }
           for (let i = 0; i < 6; i++) spawn(b.x - 6, b.depth, b.z, -20 - Math.random() * 60, 20 + Math.random() * 40, pal.dirtLight, 0.4, 1);
+        }
+        break;
+      case 'air':
+        award(b, Math.round(e.t * 30) * 10, 'AIR');
+        break;
+      case 'flip':
+        if (b.isPlayer) {
+          const word = FLIP_WORDS[Math.min(4, e.n)] + (e.dir === 'back' ? 'BACKFLIP' : 'FRONTFLIP');
+          banner(word + '!', 'ENGINE COOLED + BOOST', { life: 1.3, scale: word.length > 12 ? 2 : 3 });
+          sfx.flip();
+          g.slow = 0.45; g.flash = 0.18; g.excite = 2; g.shake = 0.2;
+          g.stunt.flips += e.n;
+          award(b, (e.dir === 'back' ? 1000 : 1200) * e.n, word);
+          for (let i = 0; i < 16; i++) spawn(b.x, b.depth, b.z + 10, (Math.random() - 0.5) * 160, Math.random() * 140, i % 2 ? pal.neonA || '#ffd21f' : pal.neonB || '#ffffff', 0.6, 2);
         }
         break;
       case 'perfect':
         if (b.isPlayer) { sfx.perfect(); floatText(b, 'NICE!', '#7dff8a'); g.excite = 1.2; }
+        award(b, 250, 'CLEAN');
         break;
       case 'bobble':
-        if (b.isPlayer) { sfx.land(); floatText(b, 'OOF', '#ffd21f'); }
+        if (b.isPlayer) { sfx.land(); floatText(b, 'OOF', '#ffd21f'); loseCombo(b); }
+        break;
+      case 'wheelie':
+        award(b, 50, 'WHEELIE');
         break;
       case 'overheat':
         if (b.isPlayer) { sfx.overheat(); floatText(b, 'OVERHEAT!', '#ff3b30'); }
@@ -176,10 +260,8 @@ function collide() {
       const dx = front.x - back.x;
       if (dx > 18) continue;
       if (dx > 9) {
-        // front wheel clips the rear wheel of the rider ahead
         if (back.v > front.v + 5) { back.crashNow(); front.v += 8; }
       } else {
-        // side by side: shove apart
         let dir = Math.sign(a.lane - b.lane);
         if (!dir) dir = a.lane < 1.5 ? -1 : 1;
         a.lane = clamp(a.lane + dir * 0.06, 0, 3);
@@ -189,12 +271,59 @@ function collide() {
   }
 }
 
+function pickupCash() {
+  if (g.mode !== 'stunt' && g.mode !== 'pursuit') return;
+  const p = g.player;
+  if (p.state === 'crash') return;
+  for (const c of g.track.cash) {
+    if (c.x > p.x + 14) break;
+    if (c.taken || c.x < p.x - 14) continue;
+    if (Math.abs(c.lane - p.lane) < 0.6 && Math.abs(c.z - (p.z + 8)) < 14) {
+      c.taken = true;
+      sfx.coin();
+      if (g.mode === 'pursuit') { g.loot += 100; floatText(p, '+$100', '#7dff8a'); }
+      else award(p, 100, '$');
+      for (let i = 0; i < 6; i++) spawn(c.x, c.lane + 0.5, c.z, (Math.random() - 0.5) * 80, Math.random() * 80, '#7dff8a', 0.4, 1);
+    }
+  }
+}
+
+const COP_SPEED = [0, 140, 162, 182, 200, 216];
+
+function updateCop(dt) {
+  const c = g.cop, p = g.player, T = g.track;
+  const level = Math.min(5, 1 + Math.floor(g.raceTime / 10));
+  if (level > c.level) { c.level = level; banner(`HEAT LEVEL ${level}`, level === 5 ? 'MAXIMUM HEAT!' : 'MORE COPS INCOMING', { scale: 2, life: 1.2 }); }
+  const gap = p.x - c.x;
+  if (c.delay > 0) { c.delay -= dt; return; } // you get a head start
+  let tv = gap > 320 ? 260 : COP_SPEED[level];
+  if (p.finished) tv = 40;
+  c.v += clamp(tv - c.v, -150 * dt, 120 * dt);
+  c.x += c.v * dt;
+  if (!p.air) c.lane += clamp(p.lane - c.lane, -1.4 * dt, 1.4 * dt);
+  if (Math.abs(p.lane - c.lane) > 0.6 && c.x > p.x - 10) c.x = p.x - 10; // waits to merge behind you
+  c.z = T.height(c.x);
+  c.pitch = Math.atan(clamp(T.slopeBack(c.x), -1, 1));
+  const caught = (gap < 16 && Math.abs(p.lane - c.lane) < 0.6 && p.z - c.z < 10) || (p.state === 'crash' && gap < 34);
+  if (caught && !p.finished && g.state === 'race') {
+    sfx.busted();
+    banner('CAUGHT!', null, { color: '#ff3b5c', life: 3 });
+    g.slow = 0.8;
+    g.shake = 0.4;
+    finishRun(false);
+  }
+}
+
 // ---------- simulation ----------
 let goPresses = 0;
 
 function step(dt) {
   g.clock += dt;
   g.excite = Math.max(0, g.excite - dt);
+  g.flash = Math.max(0, g.flash - dt);
+  g.shake = Math.max(0, g.shake - dt);
+  g.radioToast = Math.max(0, g.radioToast - dt);
+  if (g.banner) { g.banner.life -= dt; if (g.banner.life <= 0) g.banner = null; }
 
   if (g.state === 'countdown') {
     g.countdown -= dt;
@@ -202,58 +331,68 @@ function step(dt) {
     if (c !== g.lastCount) {
       g.lastCount = c;
       sfx.countdown(c === 0);
-      if (c === 0) { g.state = 'race'; }
+      if (c === 0) g.state = 'race';
     }
     const pi = input.state();
     sfx.engine(true, (pi.go || pi.turbo) ? 90 : 10, pi.turbo);
+    sfx.siren(g.cop ? 0.3 : 0);
     updateCamera(dt);
     return;
   }
 
-  if (g.state === 'race' || g.state === 'finished' || g.state === 'title') {
-    if (g.state === 'race') g.raceTime += dt;
-    for (const b of g.bikes) {
-      let inp;
-      if (b.ai) inp = aiInput(b, g.track, g.bikes, dt);
-      else {
-        inp = input.state();
-        inp.goPressed = goPresses;
-        goPresses = 0;
-      }
-      b.update(dt, inp);
-      if (!b.finished && b.x >= g.track.finishX) {
-        b.finished = true;
-        b.finishTime = g.raceTime;
-        if (b.isPlayer) onPlayerFinish();
-      }
-      // dust trail
-      if (b.state === 'ride' && !b.air && b.v > 50 && Math.random() < 0.35 && b.x > g.cam - 20 && b.x < g.cam + W + 20) {
-        const pal = g.track.def.palette;
-        spawn(b.x - 8, b.depth, b.z + 1, -10 - Math.random() * 30, 10 + Math.random() * 25, Math.random() < 0.5 ? pal.dirtLight : pal.line, 0.35, 1);
-      }
-      if (b.state === 'overheat' && Math.random() < 0.5) {
-        spawn(b.x - 2, b.depth, b.z + 12, -10 + Math.random() * 20, 30 + Math.random() * 20, Math.random() < 0.5 ? '#9a9a9a' : '#d0d0d0', 0.8, 2);
-      }
-      handleEvents(b);
+  if (g.state === 'race') g.raceTime += dt;
+  for (const b of g.bikes) {
+    let inp;
+    if (b.ai) inp = aiInput(b, g.track, g.bikes, dt);
+    else {
+      inp = input.state();
+      inp.goPressed = goPresses;
+      goPresses = 0;
     }
-    collide();
-
-    if (g.mode === 'race' && g.state !== 'title') {
-      const p = g.player;
-      g.position = 1 + g.bikes.filter((o) => o !== p && (o.finished ? (!p.finished || o.finishTime < p.finishTime) : (!p.finished && o.x > p.x))).length;
+    b.update(dt, inp);
+    if (!b.finished && b.x >= g.track.finishX) {
+      b.finished = true;
+      b.finishTime = g.raceTime;
+      if (b.isPlayer && g.state === 'race') finishRun(true);
     }
-    if (g.state === 'title' && g.bikes.every((b) => b.finished && b.x > g.track.finishX + 400)) toTitle();
+    if (b.state === 'ride' && !b.air && b.v > 50 && Math.random() < 0.35 && b.x > g.cam - 20 && b.x < g.cam + W + 20) {
+      const pal = g.track.palette;
+      spawn(b.x - 8, b.depth, b.z + 1, -10 - Math.random() * 30, 10 + Math.random() * 25, Math.random() < 0.5 ? pal.dirtLight : pal.line, 0.35, 1);
+    }
+    if (b.state === 'overheat' && Math.random() < 0.5) {
+      spawn(b.x - 2, b.depth, b.z + 12, -10 + Math.random() * 20, 30 + Math.random() * 20, Math.random() < 0.5 ? '#9a9a9a' : '#d0d0d0', 0.8, 2);
+    }
+    handleEvents(b);
+  }
+  collide();
+  pickupCash();
+  if (g.cop && (g.state === 'race' || g.state === 'finished')) updateCop(dt);
 
+  if (g.mode === 'stunt') {
+    const s = g.stunt;
+    if (s.mult > 1 && !g.player.air) {
+      s.comboTimer -= dt;
+      if (s.comboTimer <= 0) { s.mult = 1; s.comboTimer = 0; }
+    }
+  }
+  if (g.mode === 'race') {
     const p = g.player;
-    if (g.state === 'title') sfx.engine(false, 0, false);
-    else sfx.engine(p.state !== 'crash', p.v, p.turboOn);
+    g.position = 1 + g.bikes.filter((o) => o !== p && (o.finished ? (!p.finished || o.finishTime < p.finishTime) : (!p.finished && o.x > p.x))).length;
+  }
+  if (g.state === 'title' && g.bikes.every((b) => b.finished && b.x > g.track.finishX + 400)) toTitle();
+
+  const p = g.player;
+  if (g.state === 'title') { sfx.engine(false, 0, false); sfx.siren(0); }
+  else {
+    sfx.engine(p.state !== 'crash', p.v, p.turboOn);
+    sfx.siren(g.cop && g.state === 'race' ? clamp(1 - (p.x - g.cop.x) / 500, 0.15, 1) : 0);
   }
 
   for (const pt of g.particles) {
     pt.life -= dt; pt.x += pt.vx * dt; pt.z += pt.vz * dt; pt.vz -= 220 * dt;
     if (pt.z < 0) { pt.z = 0; pt.vz = 0; pt.vx *= 0.8; }
   }
-  g.particles = g.particles.filter((p) => p.life > 0);
+  g.particles = g.particles.filter((q) => q.life > 0);
   for (const t of g.texts) { t.life -= dt; t.z += 18 * dt; }
   g.texts = g.texts.filter((t) => t.life > 0);
   updateCamera(dt);
@@ -265,16 +404,31 @@ function updateCamera(dt) {
   g.cam = Math.max(0, g.cam);
 }
 
-function onPlayerFinish() {
-  sfx.finish();
+function finishRun(crossedLine) {
   const t = g.raceTime;
-  const prev = bestTime(g.trackIndex);
-  const isBest = prev == null || t < prev;
-  if (isBest) store.set('best.' + g.trackIndex, t.toFixed(3));
-  const qualified = t <= g.track.def.qualify;
-  if (qualified) store.set('qual.' + g.trackIndex, '1');
-  g.results = { time: t, prev, isBest, qualified, position: g.position, timer: 0 };
-  g.best = isBest ? t : prev;
+  const mode = g.mode;
+  const r = { time: t, mode, timer: 0, position: g.position, escaped: crossedLine, busted: !crossedLine };
+  if (mode === 'stunt') {
+    r.score = g.stunt.score; r.flips = g.stunt.flips; r.bestMult = g.stunt.bestMult;
+    const prev = getBest(mode, g.trackIndex);
+    r.prev = prev; r.isBest = prev == null || r.score > prev;
+    if (r.isBest) store.set(bestKey(mode, g.trackIndex), String(r.score));
+  } else if (mode === 'pursuit') {
+    r.loot = g.loot;
+    if (crossedLine) {
+      const prev = getBest(mode, g.trackIndex);
+      r.prev = prev; r.isBest = prev == null || t < prev;
+      if (r.isBest) store.set(bestKey(mode, g.trackIndex), t.toFixed(3));
+      banner('ESCAPED!', `LOOT $${g.loot}`, { color: '#7dff8a', life: 3 });
+    }
+  } else {
+    const prev = getBest(mode, g.trackIndex);
+    r.prev = prev; r.isBest = prev == null || t < prev;
+    if (r.isBest) store.set(bestKey(mode, g.trackIndex), t.toFixed(3));
+    r.qualified = t <= g.track.def.qualify;
+  }
+  if (crossedLine) sfx.finish();
+  g.results = r;
   g.state = 'finished';
   g.menuSel = 0;
   input.clear();
@@ -282,74 +436,85 @@ function onPlayerFinish() {
 }
 
 // ---------- menus ----------
+function titleItems() {
+  const m = MODES[settings.mode];
+  return [
+    { id: 'mode', label: `MODE  < ${m.name} >`, y: 84, lr: true },
+    { id: 'track', label: `TRACK  < ${trackName(settings.track, settings.style)} >`, y: 96, lr: true },
+    { id: 'style', label: `STYLE  < ${settings.style === 'neon' ? 'NEON' : 'CLASSIC'} >`, y: 108, lr: true },
+    { id: 'radio', label: `RADIO  < ${settings.radio >= 0 ? STATIONS[settings.radio].name : 'OFF'} >`, y: 120, lr: true },
+    { id: 'crt', label: `CRT FX  < ${settings.crt ? 'ON' : 'OFF'} >`, y: 132, lr: true },
+    { id: 'start', label: 'START', y: 147, big: true },
+  ];
+}
+
+function changeSetting(id, dir) {
+  sfx.select();
+  if (id === 'mode') settings.mode = (settings.mode + dir + MODES.length) % MODES.length;
+  if (id === 'track') settings.track = (settings.track + dir + TRACKS.length) % TRACKS.length;
+  if (id === 'style') settings.style = settings.style === 'neon' ? 'classic' : 'neon';
+  if (id === 'radio') {
+    const n = STATIONS.length + 1; // + OFF
+    settings.radio = ((settings.radio + 1 + dir + n) % n) - 1;
+    sfx.init();
+    radio.setStation(settings.radio);
+  }
+  if (id === 'crt') { settings.crt = !settings.crt; applyCrt(); }
+  saveSettings();
+  if (id === 'track' || id === 'style') { const sel = g.menuSel; toTitle(); g.menuSel = sel; }
+}
+
 function menuInput(items, onSelect, onLeftRight) {
   g.menuItems = items;
   const up = input.consume('up'), down = input.consume('down');
   const left = input.consume('left'), right = input.consume('right');
-  const ok = input.consume('go') + input.consume('start');
+  const ok = input.consume('go') + input.consume('start') + input.consume('turbo');
+  if (g.menuSel >= items.length) g.menuSel = 0;
   if (up) { g.menuSel = (g.menuSel + items.length - 1) % items.length; sfx.select(); }
   if (down) { g.menuSel = (g.menuSel + 1) % items.length; sfx.select(); }
-  if ((left || right) && onLeftRight) onLeftRight(items[g.menuSel], right ? 1 : -1);
+  if ((left || right) && onLeftRight && items[g.menuSel].lr) onLeftRight(items[g.menuSel], right ? 1 : -1);
   for (const tap of input.consumeTaps()) {
     items.forEach((it, i) => {
-      if (tap.y >= it.y - 3 && tap.y <= it.y + 10 && Math.abs(tap.x - W / 2) < 90) {
-        if (it.lr && onLeftRight && Math.abs(tap.x - W / 2) > 45) {
-          g.menuSel = i;
-          onLeftRight(it, tap.x > W / 2 ? 1 : -1);
-        } else if (g.menuSel === i || !it.lr) {
-          g.menuSel = i;
-          onSelect(it);
-        } else g.menuSel = i;
+      if (tap.y >= it.y - 3 && tap.y <= it.y + 9 && Math.abs(tap.x - W / 2) < 120) {
+        g.menuSel = i;
+        if (it.lr && onLeftRight) onLeftRight(it, tap.x > W / 2 ? 1 : -1);
+        else onSelect(it);
       }
     });
   }
-  if (ok) onSelect(items[g.menuSel]);
+  if (ok) {
+    const it = items[g.menuSel];
+    if (it.lr && onLeftRight) onLeftRight(it, 1); else onSelect(it);
+  }
 }
 
-function titleItems() {
-  return [
-    { id: 'time', label: 'TIME TRIAL', y: 118 },
-    { id: 'race', label: 'RACE', y: 132 },
-    { id: 'track', label: `< ${TRACKS[g.trackIndex].name} >`, y: 146, lr: true },
-  ];
-}
-
-function frameLogic() {
+function frameLogic(dt) {
   g.touch = input.isTouch;
   if (input.consume('mute')) sfx.toggleMute();
 
   if (g.state === 'title') {
     menuInput(titleItems(), (it) => {
-      sfx.select();
-      if (it.id === 'time' || it.id === 'race') startRace(it.id, g.trackIndex);
-      if (it.id === 'track') { g.trackIndex = (g.trackIndex + 1) % TRACKS.length; toTitle(); g.menuSel = 2; }
-    }, (it, dir) => {
-      if (it.id !== 'track') return;
-      sfx.select();
-      g.trackIndex = (g.trackIndex + dir + TRACKS.length) % TRACKS.length;
-      toTitle();
-      g.menuSel = 2;
-    });
+      if (it.id === 'start') { sfx.select(); startRace(MODES[settings.mode].id, settings.track); }
+    }, (it, dir) => changeSetting(it.id, dir));
     input.consume('pause');
     return;
   }
 
   if (g.state === 'finished') {
-    g.results.timer += 1 / 60;
+    g.results.timer += dt;
     if (g.results.timer < 1.2) { input.clear(); return; }
     const items = [{ id: 'retry', label: 'RETRY', y: 150 }];
-    if (g.trackIndex < TRACKS.length - 1) items.push({ id: 'next', label: 'NEXT TRACK', y: 164 });
-    items.push({ id: 'menu', label: 'MENU', y: 164 + (items.length - 1) * 14 });
+    if (g.trackIndex < TRACKS.length - 1) items.push({ id: 'next', label: 'NEXT TRACK', y: 162 });
+    items.push({ id: 'menu', label: 'MENU', y: 150 + items.length * 12 });
     menuInput(items, (it) => {
       sfx.select();
       if (it.id === 'retry') startRace(g.mode, g.trackIndex);
-      else if (it.id === 'next') startRace(g.mode, g.trackIndex + 1);
+      else if (it.id === 'next') { settings.track = g.trackIndex + 1; saveSettings(); startRace(g.mode, g.trackIndex + 1); }
       else toTitle();
     });
     return;
   }
 
-  // racing / countdown
   if (input.consume('pause')) { g.paused = !g.paused; input.clear(); }
   if (g.paused) {
     if (input.consume('start') || input.consumeTaps().length) g.paused = false;
@@ -362,19 +527,68 @@ function frameLogic() {
 }
 
 // ---------- drawing ----------
+const fx = document.createElement('canvas');
+fx.width = W; fx.height = H;
+const fxc = fx.getContext('2d');
+const canFilter = 'filter' in ctx;
+
+function bloom() {
+  if (!settings.crt || !canFilter) return;
+  fxc.filter = 'brightness(0.75) contrast(2.4) saturate(1.5)';
+  fxc.clearRect(0, 0, W, H);
+  fxc.drawImage(canvas, 0, 0);
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.globalAlpha = renderer.neon ? 0.55 : 0.3;
+  ctx.filter = 'blur(3px)';
+  ctx.drawImage(fx, 0, 0);
+  ctx.restore();
+}
+
+let logoCache = null;
+function logo() {
+  if (logoCache && logoCache.style === settings.style) return logoCache.cv;
+  const cv = document.createElement('canvas');
+  cv.width = 280; cv.height = 40;
+  const c = cv.getContext('2d');
+  drawText(c, 'GIGGABIKE', 140, 2, '#ffffff', 5, 'center');
+  c.globalCompositeOperation = 'source-atop';
+  const grd = c.createLinearGradient(0, 2, 0, 37);
+  if (settings.style === 'neon') {
+    grd.addColorStop(0, '#fff6b0'); grd.addColorStop(0.45, '#ff9a5a'); grd.addColorStop(0.55, '#ff4fd8'); grd.addColorStop(1, '#9b3dff');
+  } else {
+    grd.addColorStop(0, '#ffe680'); grd.addColorStop(1, '#ffb000');
+  }
+  c.fillStyle = grd; c.fillRect(0, 0, 280, 40);
+  // chrome glint line
+  c.fillStyle = 'rgba(255,255,255,0.55)'; c.fillRect(0, 17, 280, 2);
+  logoCache = { style: settings.style, cv };
+  return cv;
+}
+
 function draw() {
   ctx.imageSmoothingEnabled = false;
+  ctx.save();
+  if (g.shake > 0) ctx.translate(Math.round((Math.random() - 0.5) * 6 * g.shake / 0.35), Math.round((Math.random() - 0.5) * 6 * g.shake / 0.35));
   renderer.drawWorld(g);
+  if (g.mode === 'stunt' || g.mode === 'pursuit') renderer.drawCash(g);
+  renderer.drawCop(g);
   renderer.drawBikes(g);
   renderer.drawParticles(g);
+  ctx.restore();
+  bloom();
 
   if (g.state === 'title') { drawTitle(); return; }
   renderer.drawHUD(g);
+  renderer.drawOverlays(g);
 
   if (g.state === 'countdown') {
     const c = Math.ceil(g.countdown);
     drawText(ctx, c > 0 ? String(c) : 'GO!', W / 2, 70, c > 0 ? '#ffffff' : '#7dff8a', 4, 'center', '#000');
-    if (c === 3 || c === 4) drawControlsHint(110);
+    if (c >= 3) {
+      if (g.mode === 'pursuit') drawText(ctx, 'COPS BEHIND YOU! GET TO THE FINISH', W / 2, 106, '#ff7ad9', 1, 'center', '#000');
+      drawControlsHint(120);
+    }
   } else if (g.state === 'race' && g.raceTime < 0.8) {
     drawText(ctx, 'GO!', W / 2, 70, '#7dff8a', 4, 'center', '#000');
   }
@@ -387,54 +601,96 @@ function draw() {
 }
 
 function drawControlsHint(y) {
-  const lines = g.touch
-    ? ['GO = RIDE   TURBO = FASTER (WATCH THE TEMP!)', 'UP/DOWN = LANE   LEFT/RIGHT = LEAN', 'RIDE OVER ARROWS TO COOL THE ENGINE']
-    : ['Z = GO   X = TURBO (WATCH THE TEMP!)', 'UP/DOWN = LANE   LEFT/RIGHT = LEAN', 'RIDE OVER ARROWS TO COOL THE ENGINE'];
+  const lines = [
+    g.touch ? 'GO = RIDE   TURBO = FASTER (WATCH THE TEMP!)' : 'Z = GO   X = TURBO (WATCH THE TEMP!)',
+    'UP/DOWN = LANE   LEFT/RIGHT = LEAN',
+    'HOLD LEFT/RIGHT IN THE AIR TO FLIP',
+  ];
   ctx.fillStyle = 'rgba(0,0,0,0.55)';
-  ctx.fillRect(40, y - 4, W - 80, lines.length * 11 + 6);
-  lines.forEach((l, i) => drawText(ctx, l, W / 2, y + i * 11, '#ffffff', 1, 'center'));
+  ctx.fillRect(40, y - 3, W - 80, lines.length * 10 + 4);
+  lines.forEach((l, i) => drawText(ctx, l, W / 2, y + i * 10, '#ffffff', 1, 'center'));
 }
 
 function drawTitle() {
-  ctx.fillStyle = 'rgba(0,0,20,0.45)';
+  const neon = settings.style === 'neon';
+  ctx.fillStyle = neon ? 'rgba(12,2,30,0.5)' : 'rgba(0,0,20,0.45)';
   ctx.fillRect(0, 0, W, H);
   const bob = Math.round(Math.sin(g.clock * 3) * 2);
-  drawText(ctx, 'GIGGABIKE', W / 2 + 2, 36 + bob + 2, '#1f4fd8', 5, 'center');
-  drawText(ctx, 'GIGGABIKE', W / 2, 36 + bob, '#ffd21f', 5, 'center', '#c45200');
-  drawText(ctx, 'MOTOCROSS MAYHEM', W / 2, 80, '#ffffff', 1, 'center', '#000');
+  const lg = logo();
+  if (neon) {
+    // offset neon shadow behind the chrome logo
+    ctx.globalAlpha = 0.9;
+    drawText(ctx, 'GIGGABIKE', W / 2 + 3, 18 + bob + 3, '#2ff3ff', 5, 'center');
+    ctx.globalAlpha = 1;
+  } else {
+    drawText(ctx, 'GIGGABIKE', W / 2 + 2, 18 + bob + 2, '#c45200', 5, 'center');
+  }
+  ctx.drawImage(lg, Math.round(W / 2 - 140), 16 + bob);
+  drawText(ctx, neon ? 'NEON COAST EDITION' : 'MOTOCROSS MAYHEM', W / 2, 62, neon ? '#2ff3ff' : '#ffffff', 1, 'center', '#000');
 
-  g.menuItems = titleItems();
-  g.menuItems.forEach((it, i) => {
+  const items = titleItems();
+  g.menuItems = items;
+  ctx.fillStyle = 'rgba(0,0,0,0.5)';
+  ctx.fillRect(W / 2 - 120, 79, 240, 80);
+  items.forEach((it, i) => {
     const sel = i === g.menuSel;
-    drawText(ctx, it.label, W / 2, it.y, sel ? '#ffd21f' : '#ffffff', 1, 'center', '#000');
-    if (sel && Math.floor(g.clock * 4) % 2) drawText(ctx, '>', W / 2 - 70, it.y, '#ffd21f', 1, 'left');
+    const col = sel ? (neon ? '#ff4fd8' : '#ffd21f') : '#ffffff';
+    if (it.big) {
+      const pulse = sel && Math.floor(g.clock * 4) % 2;
+      drawText(ctx, it.label, W / 2, it.y, pulse ? '#ffffff' : (neon ? '#2ff3ff' : '#7dff8a'), 1, 'center', '#000');
+    } else drawText(ctx, it.label, W / 2, it.y, col, 1, 'center', '#000');
+    if (sel) drawText(ctx, '>', W / 2 - 116, it.y, col);
   });
-  const best = bestTime(g.trackIndex);
-  const qual = store.get('qual.' + g.trackIndex) === '1';
-  drawText(ctx, `BEST ${best ? fmtTime(best) : '-:--.--'}   QUALIFY ${fmtTime(TRACKS[g.trackIndex].qualify)}${qual ? '  OK' : ''}`, W / 2, 160, '#8fa0c0', 1, 'center', '#000');
-  drawControlsHint(176);
-  if (Math.floor(g.clock * 2) % 2) drawText(ctx, g.touch ? 'TAP A MODE TO START' : 'ARROWS + ENTER TO START', W / 2, 100, '#ffffff', 1, 'center', '#000');
+  const m = MODES[settings.mode];
+  drawText(ctx, m.desc, W / 2, 164, neon ? '#ffe14d' : '#8fa0c0', 1, 'center', '#000');
+  const best = getBest(m.id, settings.track);
+  const bestStr = best == null ? 'NO RECORD YET' : m.id === 'stunt' ? `BEST SCORE ${best}` : `BEST ${fmtTime(best)}`;
+  drawText(ctx, bestStr + (m.id === 'time' ? `   QUALIFY ${fmtTime(TRACKS[settings.track].qualify)}` : ''), W / 2, 175, '#c0c8e0', 1, 'center', '#000');
+  drawText(ctx, g.touch ? 'TAP < > TO CHANGE, TAP START' : 'ARROWS TO CHANGE, ENTER TO START', W / 2, 192, '#ffffff', 1, 'center', '#000');
+  drawText(ctx, 'HOLD LEFT/RIGHT IN THE AIR TO FLIP', W / 2, 203, neon ? '#ff7ad9' : '#8fa0c0', 1, 'center', '#000');
 }
 
 function drawResults() {
   const r = g.results;
-  ctx.fillStyle = 'rgba(0,0,20,0.7)';
-  ctx.fillRect(70, 34, W - 140, 150);
-  ctx.fillStyle = '#ffd21f'; ctx.fillRect(70, 34, W - 140, 1); ctx.fillRect(70, 183, W - 140, 1);
-  drawText(ctx, 'FINISH!', W / 2, 42, '#ffd21f', 3, 'center', '#000');
-  let y = 72;
-  if (g.mode === 'race') {
+  const neon = renderer.neon;
+  ctx.fillStyle = 'rgba(10,2,26,0.75)';
+  ctx.fillRect(60, 30, W - 120, 156);
+  ctx.fillStyle = neon ? '#ff4fd8' : '#ffd21f'; ctx.fillRect(60, 30, W - 120, 1);
+  ctx.fillStyle = neon ? '#2ff3ff' : '#ffd21f'; ctx.fillRect(60, 185, W - 120, 1);
+  let title = 'FINISH!', tcol = neon ? '#ff4fd8' : '#ffd21f';
+  if (r.mode === 'pursuit') { title = r.escaped ? 'ESCAPED!' : 'CAUGHT!'; tcol = r.escaped ? '#7dff8a' : '#ff3b5c'; }
+  drawText(ctx, title, W / 2, 38, tcol, 3, 'center', '#000');
+  let y = 68;
+  const line = (txt, col = '#ffffff') => { drawText(ctx, txt, W / 2, y, col, 1, 'center'); y += 11; };
+  if (r.mode === 'race') {
     drawText(ctx, `${ordinal(r.position)} PLACE`, W / 2, y, r.position === 1 ? '#7dff8a' : '#ffffff', 2, 'center', '#000');
     y += 22;
   }
-  drawText(ctx, `TIME  ${fmtTime(r.time)}`, W / 2, y, '#ffffff', 1, 'center'); y += 11;
-  drawText(ctx, r.isBest ? 'NEW BEST TIME!' : `BEST  ${fmtTime(r.prev)}`, W / 2, y, r.isBest ? '#7dff8a' : '#8fa0c0', 1, 'center'); y += 11;
-  drawText(ctx, `QUALIFY ${fmtTime(g.track.def.qualify)}  ${r.qualified ? 'QUALIFIED!' : 'NOT QUALIFIED'}`, W / 2, y, r.qualified ? '#7dff8a' : '#ff6b6b', 1, 'center');
+  if (r.mode === 'stunt') {
+    drawText(ctx, `${r.score}`, W / 2, y, '#ffe14d', 2, 'center', '#000'); y += 20;
+    line(`FLIPS ${r.flips}   BEST COMBO X${r.bestMult}`);
+    line(r.isBest ? 'NEW HIGH SCORE!' : `HIGH SCORE ${r.prev}`, r.isBest ? '#7dff8a' : '#8fa0c0');
+    line(`TIME ${fmtTime(r.time)}`, '#8fa0c0');
+  } else if (r.mode === 'pursuit') {
+    line(`LOOT  $${r.loot}`, '#7dff8a');
+    if (r.escaped) {
+      line(`TIME  ${fmtTime(r.time)}`);
+      line(r.isBest ? 'NEW BEST ESCAPE!' : `BEST  ${fmtTime(r.prev)}`, r.isBest ? '#7dff8a' : '#8fa0c0');
+    } else {
+      const left = Math.max(0, Math.round((g.track.finishX - g.player.x) / 5));
+      line(`${left}M FROM THE FINISH`, '#ff6b6b');
+      line('TIP: COOL OFF ON ARROWS, FLIP FOR BOOST', '#8fa0c0');
+    }
+  } else {
+    line(`TIME  ${fmtTime(r.time)}`);
+    line(r.isBest ? 'NEW BEST TIME!' : `BEST  ${fmtTime(r.prev)}`, r.isBest ? '#7dff8a' : '#8fa0c0');
+    if (r.mode === 'time') line(`QUALIFY ${fmtTime(g.track.def.qualify)}  ${r.qualified ? 'QUALIFIED!' : 'NOT QUALIFIED'}`, r.qualified ? '#7dff8a' : '#ff6b6b');
+  }
   if (r.timer < 1.2) return;
   g.menuItems.forEach((it, i) => {
     const sel = i === g.menuSel;
-    drawText(ctx, it.label, W / 2, it.y, sel ? '#ffd21f' : '#ffffff', 1, 'center', '#000');
-    if (sel && Math.floor(g.clock * 4) % 2) drawText(ctx, '>', W / 2 - 50, it.y, '#ffd21f');
+    drawText(ctx, it.label, W / 2, it.y, sel ? tcol : '#ffffff', 1, 'center', '#000');
+    if (sel && Math.floor(g.clock * 4) % 2) drawText(ctx, '>', W / 2 - 50, it.y, tcol);
   });
 }
 
@@ -445,12 +701,15 @@ let acc = 0;
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
-  frameLogic();
+  frameLogic(dt);
   if (!g.paused) {
-    acc += dt;
+    const scale = g.slow > 0 ? 0.35 : 1;
+    g.slow = Math.max(0, g.slow - dt);
+    acc += dt * scale;
     while (acc >= STEP) { step(STEP); acc -= STEP; }
   } else {
     sfx.engine(false, 0, false);
+    sfx.siren(0);
   }
   draw();
   requestAnimationFrame(frame);
@@ -463,5 +722,5 @@ document.addEventListener('visibilitychange', () => {
 toTitle();
 requestAnimationFrame(frame);
 
-// expose for debugging / automated tests
-window.__giggabike = { g, startRace, PHYS };
+// exposed for debugging / automated tests
+window.__giggabike = { g, startRace, settings, PHYS };

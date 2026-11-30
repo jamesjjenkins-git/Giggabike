@@ -29,6 +29,19 @@ Go to **Settings → Pages**, pick **Deploy from a branch**, then choose `main` 
 | Mute | `M` | – |
 | Menus | arrows + `Enter` | tap |
 
+## Styles and modes (menu)
+
+- **STYLE: NEON / CLASSIC.** Neon is a retro neon-coast look: a synthwave sunset with a striped sun over the sea, a night city with vertical neon signs, palm trees, glowing billboards and neon ramps. Classic is the original stadium look. Each track has both looks.
+- **RADIO.** Three synthwave stations generated in code (no audio files), or OFF.
+- **CRT FX.** Scanlines, vignette and a neon glow (bloom).
+- **MODE:**
+  - **Race:** race against 5 CPU riders.
+  - **Time Trial:** beat the qualifying time.
+  - **Stunt Run:** one lap to score points from airtime, flips, clean landings, wheelies and cash. Chain tricks to build a combo multiplier of up to x8. A crash or a sloppy landing loses the combo.
+  - **Hot Pursuit:** a police cruiser chases you, and its HEAT level (1 to 5) rises every 10 seconds. It gets faster than your turbo, so you need boost pads, cooling arrows and flips to stay ahead. Crash or overheat and you get caught. Grab cash on the way.
+
+**Flips (all modes):** in the air, tap left/right to line up your landing. Keep holding and the bike winds up into a full backflip or frontflip. Landing one cools your engine and gives you a speed boost (with slow-mo), but under-rotate and you crash.
+
 ## How it plays
 
 - **Turbo and temperature:** holding TURBO raises your top speed, but the TEMP gauge climbs. If it fills up the engine overheats and you sit still for 3 seconds.

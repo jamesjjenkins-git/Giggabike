@@ -1,5 +1,6 @@
 import { mulberry32 } from './util.js';
 import { START_X, LAPS } from './config.js';
+import { hash } from './util.js';
 
 // Ramp height profiles: [dx, height] points. Ramps span all four lanes.
 export const SHAPES = {
@@ -48,11 +49,53 @@ const PAL_NIGHT = {
   mud: '#3f2a18', mudLight: '#563a22', kerb: ['#7b3fe4', '#d8dcf0'], night: true,
 };
 
+// ---- Neon coast palettes (theme: 'neon') ----
+const PAL_SUNSET = {
+  theme: 'neon', sunset: true,
+  skyBands: [[0, 14, '#1b0a3c'], [14, 28, '#3d1060'], [28, 42, '#7a1e78'], [42, 54, '#c42c7a'], [54, 64, '#ff5a6e'], [64, 74, '#ff9a5a']],
+  sunTop: '#ffe66d', sunBot: '#ff3d8b',
+  ocean: '#2b1458', oceanGlint: '#ff9ad5',
+  skylineFar: '#3a1550', skylineNear: '#1f0a33', windows: ['#ffd27a', '#7ff6ff', '#ff9ad5'],
+  palm: '#14061f', neonA: '#ff4fd8', neonB: '#2ff3ff', neonC: '#ffe14d',
+  board: '#12061f', grass: '#ff4fd8',
+  dirt: ['#e3a37e', '#d99874'], dirtLight: '#f6c7a4', dirtDark: '#b9745c', line: '#fff0e6',
+  rampUp: '#f2b48e', rampFlat: '#dc9a76', rampDown: '#b06a5a', rampWall: '#6e3550',
+  rampFace: '#8a4062', rampFaceLine: '#73345a', rampEdge: '#2ff3ff',
+  mud: '#5a2a4a', mudLight: '#7a3a62', kerb: ['#ff2fa8', '#2ff3ff'], night: false,
+  hudBg: '#0d0520', hudLine: '#ff4fd8', hudLabel: '#ff7ad9', hudValue: '#ffffff',
+};
+
+const PAL_NEON = {
+  theme: 'neon', sunset: false,
+  skyBands: [[0, 16, '#04010d'], [16, 32, '#0b0420'], [32, 48, '#160934'], [48, 62, '#260d4c'], [62, 74, '#3a1160']],
+  ocean: null,
+  skylineFar: '#1a0b36', skylineNear: '#0c0520', windows: ['#ffd27a', '#7ff6ff', '#ff9ad5', '#b78cff'],
+  palm: '#07020f', neonA: '#ff4fd8', neonB: '#2ff3ff', neonC: '#ffe14d',
+  board: '#0a0418', grass: '#2ff3ff',
+  dirt: ['#2b2544', '#27213e'], dirtLight: '#4a4475', dirtDark: '#18142c', line: '#2ff3ff',
+  rampUp: '#4a3f78', rampFlat: '#3b3263', rampDown: '#2a2348', rampWall: '#1b1530',
+  rampFace: '#231c3e', rampFaceLine: '#ff4fd8', rampEdge: '#ff4fd8',
+  mud: '#0d0a1c', mudLight: '#2ff3ff', kerb: ['#ff2fa8', '#140f26'], night: true,
+  hudBg: '#06020f', hudLine: '#2ff3ff', hudLabel: '#7ff6ff', hudValue: '#ffffff',
+};
+
+const PAL_PIER = {
+  ...PAL_SUNSET,
+  skyBands: [[0, 14, '#0f1446'], [14, 28, '#2a1a6e'], [28, 42, '#6a2a8a'], [42, 54, '#e0457b'], [54, 64, '#ff8a5a'], [64, 74, '#ffc46b']],
+  sunTop: '#fff3a0', sunBot: '#ff6a3d',
+  ocean: '#1c2a6e', oceanGlint: '#7ff6ff',
+  dirt: ['#d98f6a', '#cf8662'], dirtLight: '#efb48e', dirtDark: '#a8614c',
+  kerb: ['#ffe14d', '#ff2fa8'], rampEdge: '#ffe14d',
+};
+
+// Every track has a classic look and a neon look (STYLE setting picks one).
 export const TRACKS = [
-  { name: 'DUSTBOWL', seed: 11, difficulty: 0, length: 4200, qualify: 47, palette: PAL_DAY },
-  { name: 'CANYON RUN', seed: 23, difficulty: 1, length: 4800, qualify: 55, palette: PAL_CANYON },
-  { name: 'THUNDER RIDGE', seed: 37, difficulty: 2, length: 5400, qualify: 62, palette: PAL_NIGHT },
+  { name: 'DUSTBOWL', neonName: 'PALM COAST', seed: 11, difficulty: 0, length: 4200, qualify: 47, palette: PAL_DAY, neonPalette: PAL_SUNSET },
+  { name: 'CANYON RUN', neonName: 'SUNSET PIER', seed: 23, difficulty: 1, length: 4800, qualify: 55, palette: PAL_CANYON, neonPalette: PAL_PIER },
+  { name: 'THUNDER RIDGE', neonName: 'NEON NIGHTS', seed: 37, difficulty: 2, length: 5400, qualify: 62, palette: PAL_NIGHT, neonPalette: PAL_NEON },
 ];
+
+export const trackName = (i, style) => (style === 'neon' ? TRACKS[i].neonName : TRACKS[i].name);
 
 function generate(def) {
   const rng = mulberry32(def.seed);
@@ -113,17 +156,20 @@ function generate(def) {
 }
 
 export class Track {
-  constructor(index) {
+  constructor(index, laps = LAPS, style = 'classic') {
     const def = TRACKS[index];
     this.index = index;
     this.def = def;
+    this.style = style;
+    this.palette = style === 'neon' ? def.neonPalette : def.palette;
+    this.name = trackName(index, style);
     this.lapLength = def.length;
-    this.laps = LAPS;
-    this.finishX = START_X + def.length * LAPS;
+    this.laps = laps;
+    this.finishX = START_X + def.length * laps;
     this.ramps = [];
     this.decals = [];
     const items = generate(def);
-    for (let lap = 0; lap < LAPS; lap++) {
+    for (let lap = 0; lap < laps; lap++) {
       const off = START_X + lap * def.length;
       for (const it of items) {
         const x0 = off + it.x;
@@ -145,6 +191,28 @@ export class Track {
     }
     this.ramps.sort((a, b) => a.x0 - b.x0);
     this.decals.sort((a, b) => a.x0 - b.x0);
+    this.cash = this.makeCash();
+  }
+
+  // Floating cash: arcs over the big jumps and short rows on the ground.
+  makeCash() {
+    const out = [];
+    let i = 0;
+    for (const r of this.ramps) {
+      if (!['big', 'kicker', 'launch', 'table'].includes(r.kind)) continue;
+      const lane = Math.floor(hash(r.x0 * 3 + 7) * 4);
+      const lip = r.kind === 'table' ? r.x0 + 40 : r.pts[r.pts.length - 2][0];
+      for (let k = 0; k < 3; k++) out.push({ x: lip + 30 + k * 22, lane, z: r.top + 18 + (k === 1 ? 8 : 0), taken: false });
+      i++;
+    }
+    for (let x = START_X + 300; x < this.finishX - 100; x += 380 + Math.floor(hash(x) * 200)) {
+      const lane = Math.floor(hash(x * 7 + 1) * 4);
+      for (let k = 0; k < 4; k++) {
+        const cx = x + k * 16;
+        out.push({ x: cx, lane, z: this.height(cx) + 5, taken: false });
+      }
+    }
+    return out.sort((a, b) => a.x - b.x);
   }
 
   // index of last ramp with x0 <= x, or -1
