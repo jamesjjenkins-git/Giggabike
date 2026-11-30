@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#000000">
+  <title>Giggabike 3D</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Russo+One&display=swap">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="ride3d.css">
+  <script type="importmap">
+    { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+  </script>
+</head>
+<body>
+  <canvas id="view"></canvas>
+
+  <div id="hud" class="hidden">
+    <div class="hud-tl">
+      <div class="lbl">LAP</div><div class="val" id="h-lap">1/2</div>
+      <div class="lbl">TIME</div><div class="val" id="h-time">0:00.00</div>
+    </div>
+    <div class="hud-tr" id="h-posbox">
+      <div class="lbl">POS</div><div class="val big" id="h-pos">1ST</div>
+    </div>
+    <div class="hud-bl">
+      <div class="speed"><span id="h-speed">0</span><small>KM/H</small></div>
+      <div class="temp"><div class="lbl">TEMP</div><div class="bar"><div id="h-temp"></div></div></div>
+    </div>
+    <div class="hud-prog"><div id="h-prog"></div></div>
+  </div>
+
+  <div id="countdown"></div>
+  <div id="banner"><div class="t"></div><div class="s"></div></div>
+  <div id="pop"></div>
+
+  <div id="panel">
+    <h1>GIGGABIKE <span>3D</span></h1>
+    <h2 id="p-sub">PALM COAST</h2>
+    <div id="p-body"></div>
+    <div id="p-menu"></div>
+    <div id="p-hint"></div>
+  </div>
+
+  <div id="touch" aria-hidden="true">
+    <div class="dpad">
+      <div class="btn d-up" data-btn="up">&#9650;</div>
+      <div class="btn d-left" data-btn="left">&#9664;</div>
+      <div class="btn d-right" data-btn="right">&#9654;</div>
+      <div class="btn d-down" data-btn="down">&#9660;</div>
+    </div>
+    <div class="abtns">
+      <div class="btn b-turbo" data-btn="turbo">TURBO</div>
+      <div class="btn b-go" data-btn="go">GO</div>
+    </div>
+    <div class="btn b-pause" data-btn="pause">II</div>
+  </div>
+
+  <div id="rotate">Turn your phone sideways to ride &#8635;</div>
+
+  <script type="module" src="js/ride3d.js"></script>
+</body>
+</html>

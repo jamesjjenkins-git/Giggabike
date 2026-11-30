@@ -1,0 +1,44 @@
+/* 3D mode: full-window WebGL view with an HTML HUD on top. */
+body { display: block; font-family: 'Chakra Petch', 'Russo One', system-ui, sans-serif; color: #fff; }
+#view { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+
+.hidden { display: none !important; }
+
+#hud { position: fixed; inset: 0; pointer-events: none; text-shadow: 0 2px 0 rgba(0, 0, 0, 0.6); }
+#hud .lbl { font-size: 13px; letter-spacing: 2px; color: var(--accent2, #7ff6ff); }
+#hud .val { font-family: 'Russo One', sans-serif; font-size: 26px; line-height: 1.05; margin-bottom: 6px; }
+#hud .val.big { font-size: 44px; }
+.hud-tl { position: absolute; left: calc(env(safe-area-inset-left, 0px) + 18px); top: 14px; }
+.hud-tr { position: absolute; right: calc(env(safe-area-inset-right, 0px) + 66px); top: 14px; text-align: right; }
+.hud-bl { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); text-align: center; }
+.speed { font-family: 'Russo One', sans-serif; font-size: 48px; line-height: 1; }
+.speed small { font-size: 14px; margin-left: 6px; letter-spacing: 2px; color: var(--accent2, #7ff6ff); }
+.temp { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.temp .bar { width: 220px; height: 12px; border: 2px solid rgba(255, 255, 255, 0.8); border-radius: 8px; overflow: hidden; background: rgba(0, 0, 0, 0.4); }
+#h-temp { height: 100%; width: 0; background: linear-gradient(90deg, #2ff3ff, #ffe14d 60%, #ff3b30); }
+#h-temp.hot { animation: blink 0.25s steps(2) infinite; }
+.hud-prog { position: absolute; left: 50%; top: 16px; transform: translateX(-50%); width: 34vw; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.22); }
+#h-prog { height: 100%; width: 0; border-radius: 3px; background: var(--accent, #ff4fd8); }
+@keyframes blink { 50% { opacity: 0.35; } }
+
+#countdown, #banner, #pop { position: fixed; left: 0; right: 0; text-align: center; pointer-events: none; font-family: 'Russo One', sans-serif; text-shadow: 0 4px 0 rgba(0, 0, 0, 0.55); }
+#countdown { top: 30%; font-size: 120px; color: #ffe14d; }
+#banner { top: 22%; opacity: 0; transition: opacity 0.15s; }
+#banner .t { font-size: 54px; color: var(--accent, #ff4fd8); }
+#banner .s { font-size: 20px; color: #fff; letter-spacing: 2px; }
+#pop { top: 58%; font-size: 26px; opacity: 0; }
+
+#panel {
+  position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  min-width: 340px; max-width: 92vw; padding: 22px 28px 18px; box-sizing: border-box;
+  text-align: center; background: rgba(10, 2, 26, 0.78); border: 2px solid var(--accent, #ff4fd8);
+  border-radius: 14px; box-shadow: 0 0 24px var(--accent, #ff4fd8);
+}
+#panel h1 { margin: 0; font-family: 'Russo One', sans-serif; font-size: 40px; letter-spacing: 2px; }
+#panel h1 span { color: var(--accent2, #2ff3ff); }
+#panel h2 { margin: 2px 0 12px; font-size: 18px; letter-spacing: 3px; color: var(--accent, #ff4fd8); }
+#p-body { font-size: 17px; line-height: 1.5; margin-bottom: 10px; }
+#p-body .good { color: #7dff8a; } #p-body .bad { color: #ff6b6b; }
+#p-menu .item { padding: 6px 14px; margin: 4px auto; font-size: 20px; cursor: pointer; border-radius: 8px; pointer-events: auto; }
+#p-menu .item.sel { background: var(--accent, #ff4fd8); color: #10031f; }
+#p-hint { margin-top: 10px; font-size: 13px; line-height: 1.5; color: #c9c2e8; letter-spacing: 1px; }

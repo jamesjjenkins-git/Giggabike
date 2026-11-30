@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "giggabike",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": ["-c", "import http.server as h; h.ThreadingHTTPServer.request_queue_size = 128; h.test(HandlerClass=h.SimpleHTTPRequestHandler, ServerClass=h.ThreadingHTTPServer, port=8817)"],
+      "port": 8817
+    }
+  ]
+}

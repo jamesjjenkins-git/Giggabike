@@ -29,6 +29,21 @@ Go to **Settings → Pages**, pick **Deploy from a branch**, then choose `main` 
 | Mute | `M` | – |
 | Menus | arrows + `Enter` | tap |
 
+## 3D ride (Palm Coast)
+
+`ride3d.html` (or **3D RIDE** on the title menu) is the first track in full 3D, with a chase camera behind the bike. It runs the same track and bike physics as the 2D game, so jumps, mud, boost pads, heat, flips and crashes all behave the same. Modes are Race (5 CPU riders) and Time Trial, in either the NEON or CLASSIC style.
+
+Because the camera is behind you, the controls are turned round:
+
+| Action | Keyboard |
+| --- | --- |
+| Go / Turbo | `Z` / `X` (as in 2D) |
+| Change lane | `←` / `→` |
+| Lean back (wheelie, backflip) | `↓` |
+| Lean forward (frontflip) | `↑` |
+
+On touch, the d-pad works the same way. The 3D mode loads three.js (pinned to 0.160.0) from the jsDelivr CDN, so it needs a network connection the first time it loads.
+
 ## Styles and modes (menu)
 
 - **STYLE: NEON / CLASSIC.** Neon is a retro neon-coast look: a synthwave sunset with a striped sun over the sea, a night city with vertical neon signs, palm trees, glowing billboards and neon ramps. Classic is the original stadium look. Each track has both looks.
@@ -74,6 +89,8 @@ js/font.js                5x7 bitmap font
 js/audio.js               WebAudio engine + sound effects
 js/input.js               keyboard + multi-touch
 js/main.js                game states, menus, main loop
+ride3d.html, ride3d.css   3D mode page shell + HUD
+js/ride3d.js              3D renderer (three.js), chase camera, 3D game loop
 ```
 
 ## Toward iPhone

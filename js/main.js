@@ -456,13 +456,14 @@ function finishRun(crossedLine) {
 function titleItems() {
   const m = MODES[settings.mode];
   return [
-    { id: 'mode', label: `MODE  < ${m.name} >`, y: 80, lr: true },
-    { id: 'track', label: `TRACK  < ${trackName(settings.track, settings.style)} >`, y: 91, lr: true },
-    { id: 'style', label: `STYLE  < ${settings.style === 'neon' ? 'NEON' : 'CLASSIC'} >`, y: 102, lr: true },
-    { id: 'gfx', label: `GRAPHICS  < ${settings.gfx === 'pixel' ? 'PIXEL' : 'HD'} >`, y: 113, lr: true },
-    { id: 'radio', label: `RADIO  < ${settings.radio >= 0 ? STATIONS[settings.radio].name : 'OFF'} >`, y: 124, lr: true },
-    { id: 'crt', label: `CRT FX  < ${settings.crt ? 'ON' : 'OFF'} >`, y: 135, lr: true },
-    { id: 'start', label: 'START', y: 148, big: true },
+    { id: 'mode', label: `MODE  < ${m.name} >`, y: 79, lr: true },
+    { id: 'track', label: `TRACK  < ${trackName(settings.track, settings.style)} >`, y: 89, lr: true },
+    { id: 'style', label: `STYLE  < ${settings.style === 'neon' ? 'NEON' : 'CLASSIC'} >`, y: 99, lr: true },
+    { id: 'gfx', label: `GRAPHICS  < ${settings.gfx === 'pixel' ? 'PIXEL' : 'HD'} >`, y: 109, lr: true },
+    { id: 'radio', label: `RADIO  < ${settings.radio >= 0 ? STATIONS[settings.radio].name : 'OFF'} >`, y: 119, lr: true },
+    { id: 'crt', label: `CRT FX  < ${settings.crt ? 'ON' : 'OFF'} >`, y: 129, lr: true },
+    { id: 'start', label: 'START', y: 140, big: true },
+    { id: '3d', label: `3D RIDE: ${trackName(0, settings.style)}`, y: 151 },
   ];
 }
 
@@ -514,6 +515,7 @@ function frameLogic(dt) {
   if (g.state === 'title') {
     menuInput(titleItems(), (it) => {
       if (it.id === 'start') { sfx.select(); startRace(MODES[settings.mode].id, settings.track); }
+      if (it.id === '3d') { sfx.select(); location.href = 'ride3d.html'; }
     }, (it, dir) => changeSetting(it.id, dir));
     input.consume('pause');
     return;
