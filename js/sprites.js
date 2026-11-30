@@ -1,5 +1,6 @@
 // Procedurally drawn pixel-art dirt bike + rider (original artwork).
 // Sprites are 24x20; origin (ground contact) is bottom-centre (12, 20).
+import { GFX, pxScale, roundRect } from './gfx.js';
 export const SW = 24, SH = 20;
 
 const WHEEL = [
@@ -40,9 +41,110 @@ function map(c, rows, ox, oy, pal) {
 }
 
 function canvas() {
+  const S = pxScale();
   const cv = document.createElement('canvas');
-  cv.width = SW; cv.height = SH;
+  cv.width = Math.ceil(SW * S); cv.height = Math.ceil(SH * S);
+  cv.getContext('2d').scale(S, S);
   return cv;
+}
+
+// ---------- HD vector versions ----------
+const TAU = Math.PI * 2;
+function circ(c, x, y, r) { c.beginPath(); c.arc(x, y, r, 0, TAU); }
+function seg(c, pts, w, col, cap = 'round') {
+  c.strokeStyle = col; c.lineWidth = w; c.lineCap = cap; c.lineJoin = 'round';
+  c.beginPath(); c.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) c.lineTo(pts[i][0], pts[i][1]);
+  c.stroke();
+}
+function shape(c, pts, fill) {
+  c.fillStyle = fill; c.beginPath(); c.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) c.lineTo(pts[i][0], pts[i][1]);
+  c.closePath(); c.fill();
+}
+function shade(c, x0, y0, x1, y1, a, b) {
+  const g = c.createLinearGradient(x0, y0, x1, y1); g.addColorStop(0, a); g.addColorStop(1, b); return g;
+}
+
+function wheelHD(c, x, y) {
+  c.fillStyle = '#121212'; circ(c, x, y, 4.45); c.fill();
+  c.fillStyle = '#2a2a2a';
+  for (let i = 0; i < 14; i++) { const a = (i / 14) * TAU; circ(c, x + Math.cos(a) * 4.25, y + Math.sin(a) * 4.25, 0.45); c.fill(); }
+  c.fillStyle = '#232323'; circ(c, x, y, 3.3); c.fill();
+  c.strokeStyle = '#d7dde2'; c.lineWidth = 0.55; circ(c, x, y, 2.95); c.stroke();
+  c.strokeStyle = 'rgba(210,215,222,0.75)'; c.lineWidth = 0.18;
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * TAU;
+    c.beginPath(); c.moveTo(x + Math.cos(a) * 0.7, y + Math.sin(a) * 0.7); c.lineTo(x + Math.cos(a + 0.35) * 2.8, y + Math.sin(a + 0.35) * 2.8); c.stroke();
+  }
+  c.fillStyle = shade(c, x - 1, y - 1, x + 1, y + 1, '#e4e8ec', '#7d858c'); circ(c, x, y, 0.95); c.fill();
+}
+
+function drawBikeHD(c, col) {
+  const f = col.frame, fd = col.frameDark;
+  wheelHD(c, 5, 15.5);
+  wheelHD(c, 19, 15.5);
+  // swingarm + shock
+  seg(c, [[5, 15.5], [10.6, 13.1]], 1.35, '#6f777e');
+  seg(c, [[5.2, 15.1], [10.4, 12.8]], 0.4, '#b9c0c6');
+  seg(c, [[8.3, 10.4], [9.9, 13.1]], 1, '#ffb000');
+  seg(c, [[8.3, 10.4], [9.9, 13.1]], 0.35, '#7a5200', 'butt');
+  // engine block with fins
+  roundRect(c, 8.1, 10.9, 5.6, 4.3, 0.9); c.fillStyle = shade(c, 8, 11, 8, 15, '#6b737b', '#2a2e33'); c.fill();
+  c.strokeStyle = 'rgba(255,255,255,0.25)'; c.lineWidth = 0.3;
+  for (let i = 0; i < 4; i++) { c.beginPath(); c.moveTo(8.8, 11.7 + i * 0.85); c.lineTo(13, 11.7 + i * 0.85); c.stroke(); }
+  // exhaust: header sweeping back into a silencer
+  c.strokeStyle = shade(c, 3, 9, 12, 14, '#f4f6f8', '#8c949b'); c.lineWidth = 0.9; c.lineCap = 'round';
+  c.beginPath(); c.moveTo(11.5, 13.8); c.quadraticCurveTo(7.5, 14.2, 5.8, 10.6); c.stroke();
+  roundRect(c, 0.8, 9.2, 5.6, 1.7, 0.8); c.fillStyle = shade(c, 0, 9.2, 0, 10.9, '#f0f2f4', '#9aa1a8'); c.fill();
+  c.fillStyle = '#2a2a2a'; circ(c, 0.9, 10.05, 0.45); c.fill();
+  // main frame
+  seg(c, [[6.4, 10.4], [11, 9.6], [15.8, 8.6]], 1.05, fd);
+  // rear fender + side panel
+  shape(c, [[0, 8.4], [4.6, 8.7], [7.6, 9.4], [8.6, 10.9], [5.4, 10.8], [2.6, 9.6]], shade(c, 0, 8, 0, 11, f, fd));
+  // seat
+  c.fillStyle = '#1b1b1d'; c.beginPath();
+  c.moveTo(3.2, 8.7); c.quadraticCurveTo(7, 7.7, 11.6, 8); c.lineTo(11.2, 8.9); c.quadraticCurveTo(7, 8.7, 3.4, 9.3); c.closePath(); c.fill();
+  // tank / shroud
+  shape(c, [[10.4, 8.2], [14.6, 7.3], [16.6, 8.2], [16.2, 10.2], [13.2, 11.4], [10.6, 10.6]], shade(c, 10, 7, 12, 11.5, f, fd));
+  c.fillStyle = 'rgba(255,255,255,0.45)'; c.beginPath(); c.moveTo(11, 8.4); c.lineTo(14.6, 7.6); c.lineTo(14.9, 8.1); c.lineTo(11.3, 8.9); c.closePath(); c.fill();
+  // side number plate
+  roundRect(c, 5.8, 9.4, 2.4, 1.3, 0.3); c.fillStyle = '#ffffff'; c.fill();
+  // fork (chrome stanchions)
+  seg(c, [[19, 15.5], [16.4, 7.2]], 1.15, '#2b2f33');
+  seg(c, [[18.9, 15.2], [17.6, 11]], 0.7, '#e6eaee');
+  // front fender
+  c.fillStyle = shade(c, 16, 9.5, 16, 11.5, f, fd); c.beginPath();
+  c.moveTo(16.4, 10.2); c.quadraticCurveTo(19.8, 9.2, 23.4, 9.8); c.lineTo(22.8, 10.5); c.quadraticCurveTo(19.6, 10.2, 17, 11.2); c.closePath(); c.fill();
+  // front number plate + bars
+  roundRect(c, 15.2, 6.9, 2.3, 2.8, 0.5); c.fillStyle = '#ffffff'; c.fill();
+  c.fillStyle = fd; c.fillRect(15.5, 7.7, 1.7, 0.35);
+  seg(c, [[14.6, 6.1], [17.8, 5.6]], 0.6, '#1a1a1a');
+}
+
+function drawRiderHD(c, col) {
+  const j = col.jersey, jd = col.jerseyDark, p = col.pants, h = col.helmet;
+  // boot on the peg
+  roundRect(c, 9.9, 12.3, 3.2, 2.7, 0.6); c.fillStyle = '#1f1f22'; c.fill();
+  c.fillStyle = '#5c5f66'; c.fillRect(10.3, 13, 2.4, 0.35); c.fillRect(10.3, 13.9, 2.4, 0.35);
+  // leg
+  seg(c, [[7.6, 8.4], [13.1, 8.9]], 2.4, p);
+  seg(c, [[13.1, 8.9], [11.6, 12.6]], 2, p);
+  c.fillStyle = 'rgba(255,255,255,0.3)'; circ(c, 13, 8.6, 0.7); c.fill();
+  // torso (leaning into the bars)
+  shape(c, [[6.4, 8.9], [9.6, 9], [12.9, 4.4], [10.3, 3.4]], shade(c, 7, 4, 12, 9, j, jd));
+  seg(c, [[8.3, 8.2], [11.3, 4.4]], 0.6, col.helmetStripe);
+  // arm + glove
+  seg(c, [[11.4, 4.6], [13.9, 6.3], [15.6, 6]], 1.5, j);
+  c.fillStyle = '#1f1f22'; circ(c, 15.7, 6, 0.8); c.fill();
+  // helmet with peak, goggles and chin bar
+  c.fillStyle = shade(c, 10, 0, 14, 4.5, h, jd);
+  c.beginPath(); c.ellipse(12.4, 2.3, 2.5, 2.25, 0, 0, TAU); c.fill();
+  shape(c, [[10.8, 0.6], [15.4, 0.3], [15, 1.1], [11.2, 1.5]], col.helmetStripe);
+  roundRect(c, 13.1, 1.5, 2.2, 1.35, 0.5); c.fillStyle = col.visor; c.fill();
+  c.fillStyle = 'rgba(255,255,255,0.8)'; c.fillRect(13.5, 1.75, 0.6, 0.35);
+  seg(c, [[13.6, 3.7], [15.2, 3.3]], 0.9, h);
+  c.fillStyle = 'rgba(255,255,255,0.35)'; c.beginPath(); c.ellipse(11.6, 1.4, 0.9, 0.5, -0.4, 0, TAU); c.fill();
 }
 
 function drawBike(c, col) {
@@ -106,17 +208,17 @@ function drawRider(c, col) {
 }
 
 const cache = new Map();
-const keyOf = (col, kind) => kind + JSON.stringify(col);
+const keyOf = (col, kind) => kind + (GFX.hd ? 'hd' + pxScale() : 'px') + JSON.stringify(col);
 
 export function bikeSprite(col) {
   const k = keyOf(col, 'b');
-  if (!cache.has(k)) { const cv = canvas(); drawBike(cv.getContext('2d'), col); cache.set(k, cv); }
+  if (!cache.has(k)) { const cv = canvas(); (GFX.hd ? drawBikeHD : drawBike)(cv.getContext('2d'), col); cache.set(k, cv); }
   return cache.get(k);
 }
 
 export function riderSprite(col) {
   const k = keyOf(col, 'r');
-  if (!cache.has(k)) { const cv = canvas(); drawRider(cv.getContext('2d'), col); cache.set(k, cv); }
+  if (!cache.has(k)) { const cv = canvas(); (GFX.hd ? drawRiderHD : drawRider)(cv.getContext('2d'), col); cache.set(k, cv); }
   return cache.get(k);
 }
 

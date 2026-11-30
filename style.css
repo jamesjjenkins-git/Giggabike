@@ -33,9 +33,11 @@ body {
 
 #game {
   display: block;
+  background: #000;
+}
+.pixel #game {
   image-rendering: pixelated;
   image-rendering: crisp-edges;
-  background: #000;
 }
 
 /* ---- on-screen controls (shown on touch devices) ---- */

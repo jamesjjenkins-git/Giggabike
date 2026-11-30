@@ -8,6 +8,7 @@ import { Radio, STATIONS } from './music.js';
 import { drawText } from './font.js';
 import { PLAYER_COLORS, RIVAL_COLORS } from './sprites.js';
 import { mulberry32, fmtTime, ordinal, clamp } from './util.js';
+import { GFX, layer } from './gfx.js';
 
 const canvas = document.getElementById('game');
 const screenEl = document.getElementById('screen');
@@ -15,15 +16,24 @@ const ctx = canvas.getContext('2d');
 canvas.width = W;
 canvas.height = H;
 
+let renderer = null;
+let g = null;
+// HD: draw at the screen's real resolution (capped for speed); PIXEL: 384x216 scaled up.
 function resize() {
   const s = Math.min(window.innerWidth / W, window.innerHeight / H);
   const w = Math.floor(W * s) + 'px', h = Math.floor(H * s) + 'px';
   canvas.style.width = w; canvas.style.height = h;
   screenEl.style.width = w; screenEl.style.height = h;
+  const S = GFX.hd ? clamp(Math.round(s * (window.devicePixelRatio || 1) * 4) / 4, 1, 1500 / W) : 1;
+  if (canvas.width !== Math.round(W * S)) {
+    GFX.S = S;
+    canvas.width = Math.round(W * S);
+    canvas.height = Math.round(H * S);
+    if (renderer && g && g.track) renderer.setTrack(g.track); // rebuild layers at the new resolution
+  }
 }
 window.addEventListener('resize', resize);
 window.addEventListener('orientationchange', () => setTimeout(resize, 200));
-resize();
 
 function toLogical(cx, cy) {
   const r = canvas.getBoundingClientRect();
@@ -45,12 +55,18 @@ const MODES = [
   { id: 'pursuit', name: 'HOT PURSUIT', desc: 'THE COPS ARE ON YOUR TAIL. DONT GET CAUGHT' },
 ];
 const settings = Object.assign(
-  { mode: 0, track: 0, style: 'neon', radio: 0, crt: true },
+  { mode: 0, track: 0, style: 'neon', radio: 0, crt: true, gfx: 'hd' },
   (() => { try { return JSON.parse(store.get('settings')) || {}; } catch (e) { return {}; } })(),
 );
 const saveSettings = () => store.set('settings', JSON.stringify(settings));
 const applyCrt = () => document.documentElement.classList.toggle('crt', !!settings.crt);
 applyCrt();
+function applyGfx() {
+  GFX.hd = settings.gfx !== 'pixel';
+  document.documentElement.classList.toggle('pixel', !GFX.hd);
+  canvas.width = 1; // force a rebuild at the right resolution
+  resize();
+}
 
 const input = new Input(canvas, toLogical);
 const sfx = new Sfx();
@@ -60,12 +76,13 @@ input.onFirstGesture = () => {
   sfx.init();
   if (fresh && settings.radio >= 0) radio.setStation(settings.radio);
 };
-const renderer = new Renderer(ctx);
+renderer = new Renderer(ctx);
+applyGfx();
 
 const bestKey = (mode, i, style) => `best.${mode}.${i}`;
 const getBest = (mode, i) => { const v = parseFloat(store.get(bestKey(mode, i))); return isFinite(v) ? v : null; };
 
-const g = {
+g = {
   state: 'title', // title | countdown | race | finished
   mode: 'race',
   trackIndex: 0,
@@ -439,12 +456,13 @@ function finishRun(crossedLine) {
 function titleItems() {
   const m = MODES[settings.mode];
   return [
-    { id: 'mode', label: `MODE  < ${m.name} >`, y: 84, lr: true },
-    { id: 'track', label: `TRACK  < ${trackName(settings.track, settings.style)} >`, y: 96, lr: true },
-    { id: 'style', label: `STYLE  < ${settings.style === 'neon' ? 'NEON' : 'CLASSIC'} >`, y: 108, lr: true },
-    { id: 'radio', label: `RADIO  < ${settings.radio >= 0 ? STATIONS[settings.radio].name : 'OFF'} >`, y: 120, lr: true },
-    { id: 'crt', label: `CRT FX  < ${settings.crt ? 'ON' : 'OFF'} >`, y: 132, lr: true },
-    { id: 'start', label: 'START', y: 147, big: true },
+    { id: 'mode', label: `MODE  < ${m.name} >`, y: 80, lr: true },
+    { id: 'track', label: `TRACK  < ${trackName(settings.track, settings.style)} >`, y: 91, lr: true },
+    { id: 'style', label: `STYLE  < ${settings.style === 'neon' ? 'NEON' : 'CLASSIC'} >`, y: 102, lr: true },
+    { id: 'gfx', label: `GRAPHICS  < ${settings.gfx === 'pixel' ? 'PIXEL' : 'HD'} >`, y: 113, lr: true },
+    { id: 'radio', label: `RADIO  < ${settings.radio >= 0 ? STATIONS[settings.radio].name : 'OFF'} >`, y: 124, lr: true },
+    { id: 'crt', label: `CRT FX  < ${settings.crt ? 'ON' : 'OFF'} >`, y: 135, lr: true },
+    { id: 'start', label: 'START', y: 148, big: true },
   ];
 }
 
@@ -460,8 +478,9 @@ function changeSetting(id, dir) {
     radio.setStation(settings.radio);
   }
   if (id === 'crt') { settings.crt = !settings.crt; applyCrt(); }
+  if (id === 'gfx') { settings.gfx = settings.gfx === 'pixel' ? 'hd' : 'pixel'; applyGfx(); }
   saveSettings();
-  if (id === 'track' || id === 'style') { const sel = g.menuSel; toTitle(); g.menuSel = sel; }
+  if (id === 'track' || id === 'style' || id === 'gfx') { const sel = g.menuSel; toTitle(); g.menuSel = sel; }
 }
 
 function menuInput(items, onSelect, onLeftRight) {
@@ -475,7 +494,7 @@ function menuInput(items, onSelect, onLeftRight) {
   if ((left || right) && onLeftRight && items[g.menuSel].lr) onLeftRight(items[g.menuSel], right ? 1 : -1);
   for (const tap of input.consumeTaps()) {
     items.forEach((it, i) => {
-      if (tap.y >= it.y - 3 && tap.y <= it.y + 9 && Math.abs(tap.x - W / 2) < 120) {
+      if (tap.y >= it.y - 2 && tap.y <= it.y + 9 && Math.abs(tap.x - W / 2) < 120) {
         g.menuSel = i;
         if (it.lr && onLeftRight) onLeftRight(it, tap.x > W / 2 ? 1 : -1);
         else onSelect(it);
@@ -528,28 +547,30 @@ function frameLogic(dt) {
 
 // ---------- drawing ----------
 const fx = document.createElement('canvas');
-fx.width = W; fx.height = H;
+fx.width = W * 2; fx.height = H * 2;
 const fxc = fx.getContext('2d');
 const canFilter = 'filter' in ctx;
 
+// glow: bright parts, blurred at half-ish resolution, added back on top
 function bloom() {
   if (!settings.crt || !canFilter) return;
-  fxc.filter = 'brightness(0.75) contrast(2.4) saturate(1.5)';
-  fxc.clearRect(0, 0, W, H);
-  fxc.drawImage(canvas, 0, 0);
+  fxc.filter = 'brightness(0.75) contrast(2.4) saturate(1.5) blur(5px)';
+  fxc.clearRect(0, 0, fx.width, fx.height);
+  fxc.drawImage(canvas, 0, 0, fx.width, fx.height);
   ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.globalCompositeOperation = 'lighter';
   ctx.globalAlpha = renderer.neon ? 0.55 : 0.3;
-  ctx.filter = 'blur(3px)';
-  ctx.drawImage(fx, 0, 0);
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(fx, 0, 0, canvas.width, canvas.height);
   ctx.restore();
 }
 
 let logoCache = null;
 function logo() {
-  if (logoCache && logoCache.style === settings.style) return logoCache.cv;
-  const cv = document.createElement('canvas');
-  cv.width = 280; cv.height = 40;
+  const key = settings.style + GFX.hd + GFX.S;
+  if (logoCache && logoCache.key === key) return logoCache.cv;
+  const cv = layer(280, 40);
   const c = cv.getContext('2d');
   drawText(c, 'GIGGABIKE', 140, 2, '#ffffff', 5, 'center');
   c.globalCompositeOperation = 'source-atop';
@@ -562,12 +583,13 @@ function logo() {
   c.fillStyle = grd; c.fillRect(0, 0, 280, 40);
   // chrome glint line
   c.fillStyle = 'rgba(255,255,255,0.55)'; c.fillRect(0, 17, 280, 2);
-  logoCache = { style: settings.style, cv };
+  logoCache = { key, cv };
   return cv;
 }
 
 function draw() {
-  ctx.imageSmoothingEnabled = false;
+  ctx.setTransform(GFX.hd ? GFX.S : 1, 0, 0, GFX.hd ? GFX.S : 1, 0, 0);
+  ctx.imageSmoothingEnabled = GFX.hd;
   ctx.save();
   if (g.shake > 0) ctx.translate(Math.round((Math.random() - 0.5) * 6 * g.shake / 0.35), Math.round((Math.random() - 0.5) * 6 * g.shake / 0.35));
   renderer.drawWorld(g);
@@ -625,13 +647,13 @@ function drawTitle() {
   } else {
     drawText(ctx, 'GIGGABIKE', W / 2 + 2, 18 + bob + 2, '#c45200', 5, 'center');
   }
-  ctx.drawImage(lg, Math.round(W / 2 - 140), 16 + bob);
+  ctx.drawImage(lg, Math.round(W / 2 - 140), 16 + bob, 280, 40);
   drawText(ctx, neon ? 'NEON COAST EDITION' : 'MOTOCROSS MAYHEM', W / 2, 62, neon ? '#2ff3ff' : '#ffffff', 1, 'center', '#000');
 
   const items = titleItems();
   g.menuItems = items;
   ctx.fillStyle = 'rgba(0,0,0,0.5)';
-  ctx.fillRect(W / 2 - 120, 79, 240, 80);
+  ctx.fillRect(W / 2 - 120, 76, 240, 84);
   items.forEach((it, i) => {
     const sel = i === g.menuSel;
     const col = sel ? (neon ? '#ff4fd8' : '#ffd21f') : '#ffffff';
@@ -721,6 +743,8 @@ document.addEventListener('visibilitychange', () => {
 
 toTitle();
 requestAnimationFrame(frame);
+// the HD typefaces load from the web; redraw text layers once they arrive
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { logoCache = null; if (g.track) renderer.setTrack(g.track); });
 
 // exposed for debugging / automated tests
 window.__giggabike = { g, startRace, settings, PHYS };

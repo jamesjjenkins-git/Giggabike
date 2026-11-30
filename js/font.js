@@ -1,3 +1,5 @@
+import { GFX } from './gfx.js';
+
 // Tiny 5x7 bitmap font. Each glyph is 7 rows, each row a base-32 digit (5 bits, MSB = left pixel).
 const G = {
   '0': 'ehjlphe', '1': '4c4444e', '2': 'eh1248v', '3': 'v2421he', '4': '26aiv22',
@@ -49,12 +51,38 @@ function getTinted(color) {
   return t;
 }
 
+// HD text: a real typeface instead of the 5x7 bitmap (same call signature).
+const HD_FAMILY = '"Chakra Petch", "Rajdhani", system-ui, -apple-system, sans-serif';
+const fontFor = (scale) => `700 ${8 * scale}px ${scale >= 3 ? '"Russo One", ' : ''}${HD_FAMILY}`;
+let measure = null;
+
 export function textWidth(s, scale = 1) {
+  if (GFX.hd) {
+    measure = measure || document.createElement('canvas').getContext('2d');
+    measure.font = fontFor(scale);
+    return measure.measureText(String(s).toUpperCase()).width;
+  }
   return String(s).length * ADV * scale - scale;
+}
+
+function drawTextHD(ctx, s, x, y, color, scale, align, shadow) {
+  ctx.save();
+  ctx.font = fontFor(scale);
+  ctx.textBaseline = 'top';
+  ctx.textAlign = align;
+  const dy = y - scale * 0.6;
+  if (shadow) {
+    ctx.fillStyle = shadow;
+    ctx.fillText(s, x + scale * 0.7, dy + scale * 0.7);
+  }
+  ctx.fillStyle = color;
+  ctx.fillText(s, x, dy);
+  ctx.restore();
 }
 
 export function drawText(ctx, s, x, y, color = '#fff', scale = 1, align = 'left', shadow = null) {
   s = String(s).toUpperCase();
+  if (GFX.hd) { drawTextHD(ctx, s, x, y, color, scale, align, shadow); return; }
   const w = textWidth(s, scale);
   if (align === 'center') x -= Math.floor(w / 2);
   else if (align === 'right') x -= w;

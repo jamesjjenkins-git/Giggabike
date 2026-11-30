@@ -3,11 +3,13 @@ import { hash, clamp, fmtTime, ordinal } from './util.js';
 import { drawText } from './font.js';
 import { bikeSprite, riderSprite, SW, SH } from './sprites.js';
 import { buildNeon, drawNeonBackdrop } from './neon.js';
+import { GFX, layer, blit } from './gfx.js';
 
-export const proj = (x, d, h, cam) => [
-  Math.round(x - cam + d * SKEW),
-  Math.round(GROUND_Y - d * LANE_H - h),
-];
+const camOf = (g) => (GFX.hd ? g.cam : Math.round(g.cam));
+
+export const proj = (x, d, h, cam) => GFX.hd
+  ? [x - cam + d * SKEW, GROUND_Y - d * LANE_H - h]
+  : [Math.round(x - cam + d * SKEW), Math.round(GROUND_Y - d * LANE_H - h)];
 
 const FAR_Y = GROUND_Y - LANES * LANE_H; // far edge of the track
 const STANDS_Y = 34;
@@ -48,9 +50,9 @@ export class Renderer {
   buildStands() {
     const p = this.pal;
     this.stands = [0, 1].map((frame) => {
-      const cv = document.createElement('canvas');
-      cv.width = STANDS_W; cv.height = FAR_Y - STANDS_Y; // down to the far edge of the track
+      const cv = layer(STANDS_W, FAR_Y - STANDS_Y); // down to the far edge of the track
       const c = cv.getContext('2d');
+      const hd = GFX.hd;
       const roofY = 10;
       // scoreboard tower poking above the roof
       c.fillStyle = '#1b1b1b'; c.fillRect(300, 0, 76, 12);
@@ -80,24 +82,34 @@ export class Renderer {
           const shirt = SHIRTS[Math.floor(hash(x * 11 + r * 17) * SHIRTS.length)];
           const cheer = frame === 1 && hash(x * 5 + r * 3) < 0.35;
           const hy = y + (cheer ? -1 : 0);
-          c.fillStyle = skin; c.fillRect(x, hy, 2, 2);
-          c.fillStyle = shirt; c.fillRect(x, hy + 2, 2, 1);
-          if (cheer) { c.fillStyle = skin; c.fillRect(x - 1, hy - 1, 1, 1); c.fillRect(x + 2, hy - 1, 1, 1); }
+          if (hd) {
+            c.fillStyle = shirt;
+            c.beginPath(); c.ellipse(x + 1, hy + 3.2, 1.35, 1.3, 0, Math.PI, 0); c.fill();
+            c.fillStyle = skin;
+            c.beginPath(); c.arc(x + 1, hy + 1, 0.95, 0, Math.PI * 2); c.fill();
+            if (cheer) {
+              c.strokeStyle = skin; c.lineWidth = 0.45; c.lineCap = 'round';
+              c.beginPath(); c.moveTo(x, hy + 2.2); c.lineTo(x - 0.8, hy - 0.6); c.moveTo(x + 2, hy + 2.2); c.lineTo(x + 2.8, hy - 0.6); c.stroke();
+            }
+          } else {
+            c.fillStyle = skin; c.fillRect(x, hy, 2, 2);
+            c.fillStyle = shirt; c.fillRect(x, hy + 2, 2, 1);
+            if (cheer) { c.fillStyle = skin; c.fillRect(x - 1, hy - 1, 1, 1); c.fillRect(x + 2, hy - 1, 1, 1); }
+          }
         }
       }
       // pillars
       c.fillStyle = p.standsDark;
       for (let x = 0; x < STANDS_W; x += 128) c.fillRect(x, tierTop, 3, tierBot - tierTop);
       // front wall
-      c.fillStyle = p.wall; c.fillRect(0, tierBot, STANDS_W, cv.height - tierBot);
+      c.fillStyle = p.wall; c.fillRect(0, tierBot, STANDS_W, cv.lh - tierBot);
       c.fillStyle = 'rgba(255,255,255,0.35)'; c.fillRect(0, tierBot, STANDS_W, 1);
       return cv;
     });
   }
 
   buildFence() {
-    const cv = document.createElement('canvas');
-    cv.width = FENCE_W; cv.height = 12;
+    const cv = layer(FENCE_W, 12);
     const c = cv.getContext('2d');
     for (let i = 0; i < FENCE_W / 48; i++) {
       const [bg, fg] = AD_COLS[i % AD_COLS.length];
@@ -111,20 +123,20 @@ export class Renderer {
 
   // ---------- world ----------
   drawWorld(g) {
-    const ctx = this.ctx, p = this.pal, T = g.track, cam = Math.round(g.cam), t = g.clock;
+    const ctx = this.ctx, p = this.pal, T = g.track, cam = camOf(g), t = g.clock;
     if (this.neon) drawNeonBackdrop(this, cam, t);
     else {
       this.drawSky(cam, t);
       // grandstand (parallax)
       const so = Math.floor(cam * 0.6) % STANDS_W;
       const st = this.stands[(g.excite > 0 && Math.floor(t * 8) % 2) || Math.floor(t * 1.5) % 4 === 0 ? 1 : 0];
-      for (let x = -so; x < W; x += STANDS_W) ctx.drawImage(st, x, STANDS_Y);
+      for (let x = -so; x < W; x += STANDS_W) blit(ctx, st, x, STANDS_Y);
     }
 
     // ad fence at the far side of the track
     const FW = this.fenceW;
     const fo = ((cam - LANES * SKEW) % FW + FW) % FW;
-    for (let x = -fo; x < W; x += FW) ctx.drawImage(this.fence, x, FAR_Y - 14);
+    for (let x = -fo; x < W; x += FW) blit(ctx, this.fence, x, FAR_Y - 14);
     ctx.fillStyle = p.grass; ctx.fillRect(0, FAR_Y - 2, W, 2);
 
     // lanes
@@ -141,7 +153,8 @@ export class Renderer {
         const d = l + hash(wx * 3 + l * 101);
         const [sx, sy] = proj(wx, d, 0, cam);
         ctx.fillStyle = hv < 0.2 ? p.dirtLight : p.dirtDark;
-        ctx.fillRect(sx, sy, hv < 0.07 ? 2 : 1, 1);
+        if (GFX.hd) ctx.fillRect(sx, sy, hv < 0.07 ? 1.4 : 0.8, 0.6);
+        else ctx.fillRect(sx, sy, hv < 0.07 ? 2 : 1, 1);
       }
     }
     // lane dividers
@@ -181,7 +194,52 @@ export class Renderer {
     for (const r of T.rampsInRange(a, b)) this.drawRamp(r, cam);
   }
 
+  drawSkyHD(cam, t) {
+    const ctx = this.ctx, p = this.pal;
+    const sky = ctx.createLinearGradient(0, 0, 0, 62);
+    sky.addColorStop(0, p.sky[0]); sky.addColorStop(0.55, p.sky[1]); sky.addColorStop(1, p.sky[2]);
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, W, 62);
+    if (p.night) {
+      for (let i = 0; i < 80; i++) {
+        const sx = ((hash(i * 7) * 900 - cam * 0.05) % W + W) % W;
+        const sy = hash(i * 13) * 44;
+        ctx.globalAlpha = 0.4 + 0.6 * Math.abs(Math.sin(t * 2 + i));
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath(); ctx.arc(sx, sy, 0.35 + hash(i) * 0.4, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      const mg = ctx.createRadialGradient(324, 12, 2, 324, 12, 16);
+      mg.addColorStop(0, 'rgba(255,250,220,0.5)'); mg.addColorStop(1, 'rgba(255,250,220,0)');
+      ctx.fillStyle = mg; ctx.fillRect(300, 0, 50, 30);
+      ctx.fillStyle = '#f6f1d6'; ctx.beginPath(); ctx.arc(324, 12, 5.5, 0, Math.PI * 2); ctx.fill();
+    } else {
+      for (let i = 0; i < 6; i++) {
+        const cx = ((hash(i * 17) * 800 - cam * 0.08 - t * 4) % 520 + 520) % 520 - 60;
+        const cy = 8 + hash(i * 29) * 22;
+        const s = 0.7 + hash(i * 41) * 0.6;
+        ctx.fillStyle = 'rgba(255,255,255,0.92)';
+        for (const [dx, dy, r] of [[0, 0, 6], [7, -3, 7], [15, -1, 6], [21, 1, 4.5], [-6, 1, 4]]) {
+          ctx.beginPath(); ctx.arc(cx + dx * s, cy + dy * s, r * s, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.fillStyle = 'rgba(160,190,220,0.35)';
+        ctx.fillRect(cx - 9 * s, cy + 2 * s, 34 * s, 3 * s);
+      }
+    }
+    const noise = (v) => {
+      const i = Math.floor(v), f = v - i;
+      const sm = f * f * (3 - 2 * f);
+      return hash(i * 97) * (1 - sm) + hash((i + 1) * 97) * sm;
+    };
+    for (const [col, amp, base, freq, off] of [[p.hills2, 22, 8, 1, 0], [p.hills, 12, 4, 1.7, 50]]) {
+      ctx.fillStyle = col;
+      ctx.beginPath(); ctx.moveTo(0, 62);
+      for (let x = 0; x <= W; x += 3) ctx.lineTo(x, 60 - (base + noise(((x + cam * 0.2) / 40) * freq + off) * amp));
+      ctx.lineTo(W, 62); ctx.closePath(); ctx.fill();
+    }
+  }
+
   drawSky(cam, t) {
+    if (GFX.hd) { this.drawSkyHD(cam, t); return; }
     const ctx = this.ctx, p = this.pal;
     const bands = [[0, 20, p.sky[0]], [20, 34, p.sky[1]], [34, 60, p.sky[2]]];
     for (const [y0, y1, c] of bands) { ctx.fillStyle = c; ctx.fillRect(0, y0, W, y1 - y0); }
@@ -334,7 +392,7 @@ export class Renderer {
 
   // ---------- riders ----------
   drawBikes(g) {
-    const ctx = this.ctx, T = g.track, cam = Math.round(g.cam), t = g.clock;
+    const ctx = this.ctx, T = g.track, cam = camOf(g), t = g.clock;
     const list = [...g.bikes].sort((a, b) => b.depth - a.depth || a.x - b.x);
     for (const b of list) {
       const d = b.depth;
@@ -362,8 +420,8 @@ export class Renderer {
         ctx.fillRect(-13, -10 + bob, 2, 1);
         ctx.fillRect(-15 - Math.floor(t * 30) % 3, -10 + bob, 2, 1);
       }
-      ctx.drawImage(bikeSprite(b.colors), -12, -SH + bob);
-      ctx.drawImage(riderSprite(b.colors), -12, -SH + bob - (b.air ? 1 : 0));
+      ctx.drawImage(bikeSprite(b.colors), -12, -SH + bob, SW, SH);
+      ctx.drawImage(riderSprite(b.colors), -12, -SH + bob - (b.air ? 1 : 0), SW, SH);
       ctx.restore();
       if (b.isPlayer && g.bikes.length > 1) {
         ctx.fillStyle = '#ffffff';
@@ -379,25 +437,36 @@ export class Renderer {
     ctx.save();
     ctx.translate(sx, sy - (SH - cy));
     ctx.rotate(-ang);
-    ctx.drawImage(img, -cx, -cy);
+    ctx.drawImage(img, -cx, -cy, SW, SH);
     ctx.restore();
   }
 
   shadow(x, d, h, cam) {
     const ctx = this.ctx;
     const [sx, sy] = proj(x, d, h, cam);
+    if (GFX.hd) {
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.scale(1, 0.22);
+      const gr = ctx.createRadialGradient(0, 0, 0, 0, 0, 11);
+      gr.addColorStop(0, 'rgba(0,0,0,0.42)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(0, 0, 11, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      return;
+    }
     ctx.fillStyle = 'rgba(0,0,0,0.28)';
     ctx.fillRect(sx - 9, sy - 1, 18, 2);
     ctx.fillRect(sx - 6, sy + 1, 12, 1);
   }
 
   drawParticles(g) {
-    const ctx = this.ctx, cam = Math.round(g.cam);
+    const ctx = this.ctx, cam = camOf(g);
     for (const p of g.particles) {
       const [sx, sy] = proj(p.x, p.d, p.z, cam);
       ctx.globalAlpha = clamp(p.life / p.max * 1.5, 0, 1);
       ctx.fillStyle = p.color;
-      ctx.fillRect(sx, sy, p.size, p.size);
+      if (GFX.hd) { ctx.beginPath(); ctx.arc(sx, sy, p.size * 0.55, 0, Math.PI * 2); ctx.fill(); }
+      else ctx.fillRect(sx, sy, p.size, p.size);
     }
     ctx.globalAlpha = 1;
     for (const f of g.texts) {
@@ -409,11 +478,27 @@ export class Renderer {
 
   // ---------- pickups / cops / overlays ----------
   drawCash(g) {
-    const ctx = this.ctx, cam = Math.round(g.cam), t = g.clock;
+    const ctx = this.ctx, cam = camOf(g), t = g.clock;
     for (const c of g.track.cash) {
       if (c.taken || c.x < cam - 20 || c.x > cam + W + 20) continue;
       const bob = Math.sin(t * 4 + c.x) * 1.5;
       const [sx, sy] = proj(c.x, c.lane + 0.5, c.z + bob, cam);
+      if (GFX.hd) {
+        const sq = Math.abs(Math.sin(t * 4 + c.x * 0.1));
+        ctx.save();
+        ctx.translate(sx, sy - 4);
+        const glow = ctx.createRadialGradient(0, 0, 1, 0, 0, 8);
+        glow.addColorStop(0, 'rgba(125,255,138,0.45)'); glow.addColorStop(1, 'rgba(125,255,138,0)');
+        ctx.fillStyle = glow; ctx.fillRect(-8, -8, 16, 16);
+        ctx.scale(0.25 + 0.75 * sq, 1);
+        const cg = ctx.createLinearGradient(0, -4, 0, 4);
+        cg.addColorStop(0, '#d8ffd2'); cg.addColorStop(0.5, '#4fe36a'); cg.addColorStop(1, '#1d8a35');
+        ctx.fillStyle = cg; ctx.beginPath(); ctx.arc(0, 0, 3.6, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#0b3d14'; ctx.lineWidth = 0.5; ctx.stroke();
+        if (sq > 0.5) drawText(ctx, '$', 0, -3, '#0b3d14', 0.85, 'center');
+        ctx.restore();
+        continue;
+      }
       const w = 1 + Math.round(Math.abs(Math.sin(t * 5 + c.x * 0.1)) * 6);
       ctx.fillStyle = '#0b3d14'; ctx.fillRect(sx - (w >> 1) - 1, sy - 8, w + 2, 9);
       ctx.fillStyle = '#7dff8a'; ctx.fillRect(sx - (w >> 1), sy - 7, w, 7);
@@ -424,7 +509,7 @@ export class Renderer {
   drawCop(g) {
     const c = g.cop;
     if (!c) return;
-    const ctx = this.ctx, cam = Math.round(g.cam), t = g.clock;
+    const ctx = this.ctx, cam = camOf(g), t = g.clock;
     if (c.x < cam - 60 || c.x > cam + W + 60) return;
     const d = c.lane + 0.5;
     this.shadow(c.x - 6, d, g.track.height(c.x), cam);

@@ -6,7 +6,7 @@ All the code, pixel art and sound are made from scratch. There are no image or a
 
 ## Play
 
-Open `index.html` through any static web server, for example:
+Open `index.html` through any static web server. In HD the typefaces come from Google Fonts; offline it falls back to system fonts, for example:
 
 ```sh
 python3 -m http.server 8000
@@ -32,6 +32,7 @@ Go to **Settings → Pages**, pick **Deploy from a branch**, then choose `main` 
 ## Styles and modes (menu)
 
 - **STYLE: NEON / CLASSIC.** Neon is a retro neon-coast look: a synthwave sunset with a striped sun over the sea, a night city with vertical neon signs, palm trees, glowing billboards and neon ramps. Classic is the original stadium look. Each track has both looks.
+- **GRAPHICS: HD / PIXEL.** HD (the default) draws at your screen's full resolution with smooth vector art, a real typeface, gradients and soft shadows. PIXEL is the original 384×216 chunky pixel look.
 - **RADIO.** Three synthwave stations generated in code (no audio files), or OFF.
 - **CRT FX.** Scanlines, vignette and a neon glow (bloom).
 - **MODE:**
