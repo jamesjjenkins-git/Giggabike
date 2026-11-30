@@ -29,9 +29,18 @@ Go to **Settings → Pages**, pick **Deploy from a branch**, then choose `main` 
 | Mute | `M` | – |
 | Menus | arrows + `Enter` | tap |
 
-## 3D ride (Palm Coast)
+## Giggabike 2084 (3D)
 
-`ride3d.html` (or **3D RIDE** on the title menu) is the first track in full 3D, with a chase camera behind the bike. It runs the same track and bike physics as the 2D game, so jumps, mud, boost pads, heat, flips and crashes all behave the same. Modes are Race (5 CPU riders) and Time Trial, in either the NEON or CLASSIC style.
+`ride3d.html` (or **GIGGABIKE 2084** on the title menu) is the first track in full 3D, with a chase camera behind the bike. It runs the same track and bike physics as the 2D game, so jumps, mud, boost pads, heat, flips and crashes all behave the same. Modes are Race (5 CPU riders) and Time Trial.
+
+The default **2084** style is the track a century on: Neo Coast, a megacity at night.
+- A glossy, reflective hex-grid deck with glowing lane lines, glass barriers and holographic arches overhead.
+- Light-cycle bikes with glowing rims that leave light trails.
+- Skyscrapers with neon edges, rooftop beacons, flying traffic and floating holograms.
+- A ringed planet in a starry sky.
+- Bloom, filmic tone mapping, chromatic aberration that grows with speed, speed streaks and a holographic HUD.
+
+**STYLE** in the 3D menu switches between 2084, NEON and CLASSIC. If the frame rate stays low, the render resolution drops automatically.
 
 Because the camera is behind you, the controls are turned round:
 
@@ -90,7 +99,7 @@ js/audio.js               WebAudio engine + sound effects
 js/input.js               keyboard + multi-touch
 js/main.js                game states, menus, main loop
 ride3d.html, ride3d.css   3D mode page shell + HUD
-js/ride3d.js              3D renderer (three.js), chase camera, 3D game loop
+js/ride3d.js              3D renderer (three.js + post-processing), chase camera, 3D game loop
 ```
 
 ## Toward iPhone

@@ -42,3 +42,43 @@ body { display: block; font-family: 'Chakra Petch', 'Russo One', system-ui, sans
 #p-menu .item { padding: 6px 14px; margin: 4px auto; font-size: 20px; cursor: pointer; border-radius: 8px; pointer-events: auto; }
 #p-menu .item.sel { background: var(--accent, #ff4fd8); color: #10031f; }
 #p-hint { margin-top: 10px; font-size: 13px; line-height: 1.5; color: #c9c2e8; letter-spacing: 1px; }
+
+/* ---- GIGGABIKE 2084 theme: holographic HUD ---- */
+.t2084 body, .t2084 #panel, .t2084 #hud { font-family: 'Orbitron', 'Chakra Petch', sans-serif; }
+.t2084 #hud .val, .t2084 .speed, .t2084 #countdown, .t2084 #banner, .t2084 #pop, .t2084 #panel h1 {
+  font-family: 'Orbitron', 'Russo One', sans-serif; font-weight: 900; letter-spacing: 2px;
+}
+.t2084 #hud .lbl { font-size: 11px; letter-spacing: 4px; text-shadow: 0 0 8px var(--accent2); }
+.t2084 #hud .val { text-shadow: 0 0 12px var(--accent2), 0 0 2px #fff; }
+.t2084 .hud-tl, .t2084 .hud-tr, .t2084 .hud-bl {
+  padding: 8px 14px; background: linear-gradient(135deg, rgba(0, 240, 255, 0.12), rgba(255, 43, 214, 0.08));
+  border: 1px solid rgba(0, 240, 255, 0.45); box-shadow: 0 0 18px rgba(0, 240, 255, 0.25), inset 0 0 12px rgba(0, 240, 255, 0.12);
+  clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 12px 100%, 0 calc(100% - 12px));
+  backdrop-filter: blur(3px);
+}
+.t2084 .speed { font-size: 54px; text-shadow: 0 0 16px var(--accent), 0 0 2px #fff; }
+.t2084 .temp .bar { border: 1px solid var(--accent2); border-radius: 0; box-shadow: 0 0 10px rgba(0, 240, 255, 0.5); }
+.t2084 #h-temp { background: repeating-linear-gradient(90deg, #00f0ff 0 8px, transparent 8px 10px), linear-gradient(90deg, #00f0ff, #ffe600 60%, #ff2040); background-blend-mode: multiply; }
+.t2084 .hud-prog { height: 4px; border-radius: 0; background: rgba(0, 240, 255, 0.2); box-shadow: 0 0 10px rgba(0, 240, 255, 0.4); }
+.t2084 #h-prog { border-radius: 0; box-shadow: 0 0 12px var(--accent); }
+.t2084 #countdown { color: #fff; text-shadow: 0 0 30px var(--accent2), 0 0 60px var(--accent); }
+.t2084 #banner .t { color: #fff; text-shadow: 0 0 18px var(--accent), 0 0 40px var(--accent); }
+.t2084 #panel {
+  background: linear-gradient(160deg, rgba(4, 2, 22, 0.82), rgba(30, 4, 50, 0.78));
+  border: 1px solid var(--accent2); border-radius: 0;
+  box-shadow: 0 0 30px rgba(0, 240, 255, 0.35), inset 0 0 30px rgba(255, 43, 214, 0.15);
+  clip-path: polygon(0 0, calc(100% - 22px) 0, 100% 22px, 100% 100%, 22px 100%, 0 calc(100% - 22px));
+  backdrop-filter: blur(6px);
+}
+.t2084 #panel h1 { font-size: 38px; text-shadow: 0 0 14px var(--accent2); }
+.t2084 #panel h1 span {
+  background: linear-gradient(180deg, #ffffff, #00f0ff 45%, #ff2bd6); -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 0 10px rgba(255, 43, 214, 0.8));
+}
+.t2084 #panel h2 { letter-spacing: 6px; text-shadow: 0 0 10px var(--accent); }
+.t2084 #p-menu .item { border: 1px solid transparent; letter-spacing: 3px; font-size: 17px; border-radius: 0; }
+.t2084 #p-menu .item.sel {
+  background: linear-gradient(90deg, rgba(255, 43, 214, 0.85), rgba(0, 240, 255, 0.85)); color: #05020f;
+  box-shadow: 0 0 18px var(--accent); clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+}
+.t2084 #p-hint { font-family: 'Chakra Petch', sans-serif; }

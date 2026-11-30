@@ -463,7 +463,7 @@ function titleItems() {
     { id: 'radio', label: `RADIO  < ${settings.radio >= 0 ? STATIONS[settings.radio].name : 'OFF'} >`, y: 119, lr: true },
     { id: 'crt', label: `CRT FX  < ${settings.crt ? 'ON' : 'OFF'} >`, y: 129, lr: true },
     { id: 'start', label: 'START', y: 140, big: true },
-    { id: '3d', label: `3D RIDE: ${trackName(0, settings.style)}`, y: 151 },
+    { id: '3d', label: 'GIGGABIKE 2084  (3D)', y: 151 },
   ];
 }
 
