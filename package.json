@@ -1,0 +1,22 @@
+{
+  "name": "giggabike",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Giggabike: 2D motocross + Giggabike 2084 (3D). The iOS app wraps the web game with Capacitor.",
+  "type": "module",
+  "scripts": {
+    "build:www": "node scripts/build-www.mjs",
+    "ios:sync": "npm run build:www && npx cap sync ios",
+    "test": "node --test tests/",
+    "testflight": "node scripts/ios-testflight.mjs"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^7.4.0",
+    "@capacitor/core": "^7.4.0",
+    "@capacitor/ios": "^7.4.0",
+    "three": "0.160.0"
+  },
+  "dependencies": {
+    "giga-link": "file:plugins/giga-link"
+  }
+}

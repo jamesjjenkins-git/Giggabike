@@ -1,0 +1,10 @@
+{
+  "appId": "uk.co.silentj.giggabike",
+  "appName": "Giggabike",
+  "webDir": "www",
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#05020f",
+    "scrollEnabled": false
+  }
+}

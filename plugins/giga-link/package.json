@@ -1,0 +1,20 @@
+{
+  "name": "giga-link",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Nearby multiplayer for Giggabike 2084 on iPhone: Apple's Network framework (Bonjour, TCP + UDP, peer-to-peer Wi-Fi). Ported from Farmyard Rally. The game logic is in js/net/link.js, party.js and lockstep.js.",
+  "main": "index.js",
+  "files": [
+    "index.js",
+    "Package.swift",
+    "ios/Sources"
+  ],
+  "capacitor": {
+    "ios": {
+      "src": "ios"
+    }
+  },
+  "peerDependencies": {
+    "@capacitor/core": ">=7.0.0"
+  }
+}

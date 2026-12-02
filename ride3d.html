@@ -7,7 +7,7 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="theme-color" content="#000000">
-  <title>Giggabike 2084</title>
+  <title>Giggabike</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -26,7 +26,7 @@
 
   <div id="hud" class="hidden">
     <div class="hud-tl">
-      <div class="lbl">LAP</div><div class="val" id="h-lap">1/2</div>
+      <div class="lbl">SECTOR</div><div class="val" id="h-lap">1/3</div>
       <div class="lbl">TIME</div><div class="val" id="h-time">0:00.00</div>
     </div>
     <div class="hud-tr" id="h-posbox">
@@ -34,6 +34,7 @@
     </div>
     <div class="hud-bl">
       <div class="speed"><span id="h-speed">0</span><small>KM/H</small></div>
+      <div class="draft" id="h-draft">SLIPSTREAM</div>
       <div class="temp"><div class="lbl">TEMP</div><div class="bar"><div id="h-temp"></div></div></div>
     </div>
     <div class="hud-prog"><div id="h-prog"></div></div>
@@ -44,7 +45,7 @@
   <div id="pop"></div>
 
   <div id="panel">
-    <h1>GIGGABIKE <span id="p-year">2084</span></h1>
+    <h1>GIGGABIKE</h1>
     <h2 id="p-sub">PALM COAST</h2>
     <div id="p-body"></div>
     <div id="p-menu"></div>
@@ -52,21 +53,29 @@
   </div>
 
   <div id="touch" aria-hidden="true">
-    <div class="dpad">
-      <div class="btn d-up" data-btn="up">&#9650;</div>
-      <div class="btn d-left" data-btn="left">&#9664;</div>
-      <div class="btn d-right" data-btn="right">&#9654;</div>
-      <div class="btn d-down" data-btn="down">&#9660;</div>
+    <div class="steer">
+      <div class="btn s-left" data-btn="left">LEFT</div>
+      <div class="btn s-right" data-btn="right">RIGHT</div>
     </div>
     <div class="abtns">
-      <div class="btn b-turbo" data-btn="turbo">TURBO</div>
-      <div class="btn b-go" data-btn="go">GO</div>
+      <div class="btn b-turbo" data-btn="turbo">BOOST</div>
+      <div class="btn b-go" data-btn="go">BRAKE</div>
+      <div class="btn b-nitro hidden" data-btn="nitro">NITRO</div>
     </div>
     <div class="btn b-pause" data-btn="pause">II</div>
   </div>
 
   <div id="rotate">Turn your phone sideways to ride &#8635;</div>
 
+  <script>
+    // If the game fails to start, say why on screen (there's no console on a phone).
+    function showStartError(msg) {
+      var b = document.getElementById('p-body');
+      if (b && !window.__giggabike3d) b.innerHTML = '<span class="bad">COULDN\'T START: ' + String(msg).replace(/[<>&]/g, '') + '</span>';
+    }
+    window.addEventListener('error', function (e) { showStartError(e.message || e); });
+    window.addEventListener('unhandledrejection', function (e) { showStartError(e.reason && e.reason.message || e.reason); });
+  </script>
   <script type="module" src="js/ride3d.js"></script>
 </body>
 </html>

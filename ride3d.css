@@ -1,6 +1,6 @@
 /* 3D mode: full-window WebGL view with an HTML HUD on top. */
 body { display: block; font-family: 'Chakra Petch', 'Russo One', system-ui, sans-serif; color: #fff; }
-#view { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 
 .hidden { display: none !important; }
 
@@ -8,16 +8,16 @@ body { display: block; font-family: 'Chakra Petch', 'Russo One', system-ui, sans
 #hud .lbl { font-size: 13px; letter-spacing: 2px; color: var(--accent2, #7ff6ff); }
 #hud .val { font-family: 'Russo One', sans-serif; font-size: 26px; line-height: 1.05; margin-bottom: 6px; }
 #hud .val.big { font-size: 44px; }
-.hud-tl { position: absolute; left: calc(env(safe-area-inset-left, 0px) + 18px); top: 14px; }
-.hud-tr { position: absolute; right: calc(env(safe-area-inset-right, 0px) + 66px); top: 14px; text-align: right; }
-.hud-bl { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); text-align: center; }
+.hud-tl { position: absolute; left: calc(env(safe-area-inset-left, 0px) + 18px); top: calc(env(safe-area-inset-top, 0px) + 14px); }
+.hud-tr { position: absolute; right: calc(env(safe-area-inset-right, 0px) + 18px); top: calc(env(safe-area-inset-top, 0px) + 14px); text-align: right; min-width: 64px; }
+.hud-bl { position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); transform: translateX(-50%); text-align: center; }
 .speed { font-family: 'Russo One', sans-serif; font-size: 48px; line-height: 1; }
 .speed small { font-size: 14px; margin-left: 6px; letter-spacing: 2px; color: var(--accent2, #7ff6ff); }
 .temp { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
 .temp .bar { width: 220px; height: 12px; border: 2px solid rgba(255, 255, 255, 0.8); border-radius: 8px; overflow: hidden; background: rgba(0, 0, 0, 0.4); }
-#h-temp { height: 100%; width: 0; background: linear-gradient(90deg, #2ff3ff, #ffe14d 60%, #ff3b30); }
+#h-temp { height: 100%; width: 0; background: #00f0ff; } /* solid: cyan, yellow over 50%, red over 80% (set in JS) */
 #h-temp.hot { animation: blink 0.25s steps(2) infinite; }
-.hud-prog { position: absolute; left: 50%; top: 16px; transform: translateX(-50%); width: 34vw; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.22); }
+.hud-prog { position: absolute; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 16px); transform: translateX(-50%); width: 34vw; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.22); }
 #h-prog { height: 100%; width: 0; border-radius: 3px; background: var(--accent, #ff4fd8); }
 @keyframes blink { 50% { opacity: 0.35; } }
 
@@ -30,7 +30,9 @@ body { display: block; font-family: 'Chakra Petch', 'Russo One', system-ui, sans
 
 #panel {
   position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
-  min-width: 340px; max-width: 92vw; padding: 22px 28px 18px; box-sizing: border-box;
+  min-width: min(340px, 90vw); max-width: calc(100vw - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px) - 24px);
+  max-height: calc(100% - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 16px); overflow-y: auto;
+  padding: 22px 28px 18px; box-sizing: border-box; pointer-events: auto;
   text-align: center; background: rgba(10, 2, 26, 0.78); border: 2px solid var(--accent, #ff4fd8);
   border-radius: 14px; box-shadow: 0 0 24px var(--accent, #ff4fd8);
 }
@@ -58,7 +60,6 @@ body { display: block; font-family: 'Chakra Petch', 'Russo One', system-ui, sans
 }
 .t2084 .speed { font-size: 54px; text-shadow: 0 0 16px var(--accent), 0 0 2px #fff; }
 .t2084 .temp .bar { border: 1px solid var(--accent2); border-radius: 0; box-shadow: 0 0 10px rgba(0, 240, 255, 0.5); }
-.t2084 #h-temp { background: repeating-linear-gradient(90deg, #00f0ff 0 8px, transparent 8px 10px), linear-gradient(90deg, #00f0ff, #ffe600 60%, #ff2040); background-blend-mode: multiply; }
 .t2084 .hud-prog { height: 4px; border-radius: 0; background: rgba(0, 240, 255, 0.2); box-shadow: 0 0 10px rgba(0, 240, 255, 0.4); }
 .t2084 #h-prog { border-radius: 0; box-shadow: 0 0 12px var(--accent); }
 .t2084 #countdown { color: #fff; text-shadow: 0 0 30px var(--accent2), 0 0 60px var(--accent); }
@@ -82,3 +83,94 @@ body { display: block; font-family: 'Chakra Petch', 'Russo One', system-ui, sans
   box-shadow: 0 0 18px var(--accent); clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
 }
 .t2084 #p-hint { font-family: 'Chakra Petch', sans-serif; }
+
+
+/* slipstream indicator above the speed readout */
+.draft { font-size: 13px; letter-spacing: 4px; color: #9ff8ff; opacity: 0; transition: opacity 0.15s; text-shadow: 0 0 10px #00f0ff; }
+.draft.on { opacity: 1; animation: blink 0.4s steps(2) infinite; }
+/* on touch, the left action button brakes */
+.b-go { background: rgba(255, 70, 50, 0.25); border-color: rgba(255, 130, 110, 0.6); font-size: 14px; }
+.b-turbo { background: rgba(0, 200, 255, 0.25); border-color: rgba(120, 240, 255, 0.6); }
+
+/* ---- touch controls (3D): round steer buttons bottom-left, brake/boost bottom-right,
+   pause under the POS box. All kept inside the safe area. ---- */
+.steer {
+  position: absolute;
+  left: calc(env(safe-area-inset-left, 0px) + 16px);
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 16px);
+  width: 184px; height: 90px;
+}
+.steer .btn { width: 84px; height: 84px; border-radius: 50%; font-size: 24px; bottom: 0; }
+.s-left { left: 0; }
+.s-right { right: 0; }
+.abtns { right: calc(env(safe-area-inset-right, 0px) + 16px); bottom: calc(env(safe-area-inset-bottom, 0px) + 16px); }
+.b-pause {
+  top: calc(env(safe-area-inset-top, 0px) + 96px);
+  right: calc(env(safe-area-inset-right, 0px) + 18px);
+  width: 48px; height: 40px;
+}
+.t2084 .steer .btn { border-color: rgba(0, 240, 255, 0.6); background: rgba(0, 240, 255, 0.16); }
+.t2084 .steer .btn.held { background: rgba(0, 240, 255, 0.45); }
+/* small screens (folded phone in landscape): shrink the HUD a little */
+@media (max-height: 430px) {
+  #hud .val { font-size: 20px; }
+  #hud .val.big { font-size: 32px; }
+  .t2084 .speed, .speed { font-size: 38px; }
+  .temp .bar { width: 160px; }
+  #countdown { font-size: 90px; }
+  #banner .t { font-size: 40px; }
+  .steer { width: 160px; height: 76px; }
+  .steer .btn { width: 72px; height: 72px; }
+  .abtns { transform: scale(0.86); transform-origin: bottom right; }
+  .b-pause { top: calc(env(safe-area-inset-top, 0px) + 80px); }
+}
+
+/* fixed-size HUD boxes, so their edges don't shift as the numbers change */
+.hud-tl { width: 158px; box-sizing: border-box; }
+.hud-bl { width: 300px; box-sizing: border-box; }
+.hud-tr { min-width: 96px; box-sizing: border-box; }
+#h-time, #h-lap, #h-speed, #h-pos { font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (max-height: 430px) {
+  .hud-tl { width: 128px; }
+  .hud-bl { width: 250px; }
+}
+
+/* DRIFT controls: a NITRO button above BOOST/DRIFT and BRAKE */
+.b-nitro { width: 64px; height: 64px; border-radius: 50%; right: 52px; bottom: 124px; font-size: 12px;
+  background: rgba(255, 79, 216, 0.25); border-color: rgba(255, 140, 230, 0.7); }
+.b-nitro.held { background: rgba(255, 79, 216, 0.55); }
+.abtns { height: 196px; }
+
+/* steer buttons styled exactly like the BOOST / DRIFT button (same size, fill, border, type) */
+.steer { width: 176px; height: 80px; }
+.steer .btn, .t2084 .steer .btn {
+  width: 80px; height: 80px; border-radius: 50%; font-size: 22px;
+  background: rgba(0, 200, 255, 0.25); border: 2px solid rgba(120, 240, 255, 0.6);
+}
+.steer .btn.held, .t2084 .steer .btn.held { background: rgba(0, 200, 255, 0.55); }
+@media (max-height: 430px) {
+  .steer { width: 152px; height: 69px; }
+  .steer .btn, .t2084 .steer .btn { width: 69px; height: 69px; font-size: 19px; }
+}
+
+/* LEFT / RIGHT labels in the same type size as BOOST / DRIFT / BRAKE */
+.steer .btn, .t2084 .steer .btn { font-size: 14px; }
+@media (max-height: 430px) { .steer .btn, .t2084 .steer .btn { font-size: 12px; } }
+
+/* DRIFT (or BOOST), BRAKE and NITRO (all 80px) in a tilted equilateral triangle, 24px gap between each pair:
+   DRIFT bottom-left, BRAKE at the same ~19.5 degree tilt as before, NITRO the third corner above. */
+.abtns { width: 178px; height: 182px; }
+.abtns .b-turbo { left: 0; right: auto; bottom: 0; }
+.abtns .b-go { left: 98px; right: auto; bottom: 35px; }
+.abtns .b-nitro { left: 19px; right: auto; bottom: 102px; width: 80px; height: 80px; }
+
+/* phones in landscape (e.g. iPhone 18, 402pt tall): a smaller speed / nitro box so it covers less track */
+@media (max-height: 430px) {
+  .hud-bl, .t2084 .hud-bl { width: 176px; padding: 4px 10px; bottom: calc(env(safe-area-inset-bottom, 0px) + 8px); }
+  .t2084 .speed, .speed { font-size: 26px; }
+  .speed small { font-size: 10px; margin-left: 4px; }
+  .draft { font-size: 9px; letter-spacing: 2px; line-height: 1.1; }
+  .temp { gap: 6px; margin-top: 2px; }
+  .t2084 #hud .temp .lbl, #hud .temp .lbl { font-size: 9px; letter-spacing: 2px; }
+  .temp .bar { width: 108px; height: 8px; }
+}
